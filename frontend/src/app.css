@@ -294,6 +294,19 @@ code {
   font-size: 0.82rem;
 }
 
+.button.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.32rem;
+  line-height: 0;
+}
+
+.button.icon-button svg {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+
 .button.wide {
   width: 100%;
 }
@@ -1013,6 +1026,10 @@ input[type='checkbox'] {
   border-color: rgba(56, 189, 248, 0.45);
 }
 
+.feed-cell:focus {
+  outline: none;
+}
+
 .feed-video {
   position: absolute;
   inset: 0;
@@ -1020,6 +1037,52 @@ input[type='checkbox'] {
   height: 100%;
   object-fit: contain;
   background: #000;
+}
+
+.feed-cell:fullscreen,
+.feed-cell.fullscreen {
+  width: 100vw;
+  height: 100vh;
+  aspect-ratio: auto;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: #000;
+}
+
+.feed-cell:-webkit-full-screen {
+  width: 100vw;
+  height: 100vh;
+  aspect-ratio: auto;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: #000;
+}
+
+.feed-cell::backdrop {
+  background: #000;
+}
+
+.feed-cell.fullscreen .feed-toolbar {
+  padding: 0.75rem 1rem;
+  transition:
+    opacity 180ms ease,
+    transform 180ms ease;
+}
+
+.feed-cell.fullscreen.controls-hidden {
+  cursor: none;
+}
+
+.feed-cell.fullscreen.controls-hidden .feed-toolbar {
+  opacity: 0;
+  transform: translateY(-0.5rem);
+}
+
+.feed-cell.fullscreen.controls-hidden .feed-toolbar,
+.feed-cell.fullscreen.controls-hidden .feed-toolbar * {
+  pointer-events: none;
 }
 
 .feed-overlay {

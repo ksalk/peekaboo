@@ -5,6 +5,12 @@ export function feedCell(page: Page, index: number) {
   return page.locator('.feed-cell').nth(index);
 }
 
+export function fullscreenToggle(page: Page, cellIndex: number) {
+  return feedCell(page, cellIndex).getByRole('button', {
+    name: /^(?:exit )?fullscreen\b/i,
+  });
+}
+
 export async function openFeeds(page: Page): Promise<void> {
   await page.goto('/#/feeds');
   await expect(page.getByRole('heading', { name: 'Live' })).toBeVisible();

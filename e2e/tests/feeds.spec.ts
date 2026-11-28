@@ -6,6 +6,7 @@ import {
   expectConsumerCount,
   expectPixelsChanging,
   feedCell,
+  fullscreenToggle,
   openFeeds,
   selectLayout,
   selectStream,
@@ -76,6 +77,190 @@ test('unmutes an audio camera and decodes audio', async ({ page, request }) => {
     .toBeGreaterThan(0);
 
   await stopCell(page, 0);
+});
+
+test('fullscreen keeps the custom controls and the stream running', async ({ page, request }) => {
+  const camera = await createCameraFixture(
+    request,
+    uniqueName('Fullscreen'),
+    feeds.main.streamId,
+    feeds.sub.streamId,
+  );
+
+  await openFeeds(page);
+  await assignCamera(page, 0, camera.name);
+  await startCell(page, 0);
+  await waitForPlaying(page, 0);
+  await expectConsumerCount(feeds.sub.path, 1);
+
+  const cell = feedCell(page, 0);
+  const video = cell.locator('video');
+  const timeBeforeFullscreen = await video.evaluate(
+    (element: HTMLVideoElement) => element.currentTime,
+  );
+  await video.evaluate((element: HTMLVideoElement & { __restarts?: number }) => {
+    element.__restarts = 0;
+    const count = () => {
+      element.__restarts = (element.__restarts ?? 0) + 1;
+    };
+    element.addEventListener('loadstart', count);
+    element.addEventListener('emptied', count);
+  });
+
+  await fullscreenToggle(page, 0).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => document.fullscreenElement?.classList.contains('feed-cell') ?? false),
+    )
+    .toBe(true);
+
+  const viewport = page.viewportSize();
+  const bounds = await cell.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    return { width: rect.width, height: rect.height };
+  });
+  expect(bounds.width).toBeGreaterThanOrEqual((viewport?.width ?? 0) - 2);
+  expect(bounds.height).toBeGreaterThanOrEqual((viewport?.height ?? 0) - 2);
+
+  await expect(fullscreenToggle(page, 0)).toHaveAccessibleName(/^exit fullscreen/i);
+  await expect(cell.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
+
+  // The toolbar auto-hides when the pointer rests over the video, and a
+  // stationary pointer over the toolbar keeps it visible.
+  await page.mouse.move(640, 500);
+  await expect(cell).toHaveClass(/controls-hidden/, { timeout: 5_000 });
+  await page.mouse.move(20, 20);
+  await expect(cell).not.toHaveClass(/controls-hidden/);
+  await fullscreenToggle(page, 0).hover();
+  await page.waitForTimeout(3_000);
+  await expect(cell).not.toHaveClass(/controls-hidden/);
+
+  // F exits fullscreen without restarting the stream.
+  await page.keyboard.press('f');
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true);
+  await expectConsumerCount(feeds.sub.path, 1);
+
+  const timeAfterFullscreen = await video.evaluate(
+    (element: HTMLVideoElement) => element.currentTime,
+  );
+  expect(timeAfterFullscreen).toBeGreaterThanOrEqual(timeBeforeFullscreen);
+  expect(
+    await video.evaluate(
+      (element: HTMLVideoElement & { __restarts?: number }) => element.__restarts ?? 0,
+    ),
+  ).toBe(0);
+
+  // The toolbar's Exit fullscreen button also works.
+  await fullscreenToggle(page, 0).click();
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null)).toBe(true);
+  await fullscreenToggle(page, 0).click();
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true);
+  await expectConsumerCount(feeds.sub.path, 1);
+
+  await stopCell(page, 0);
+  await expectConsumerCount(feeds.sub.path, 0);
+});
+
+test('double-clicking a live video toggles fullscreen', async ({ page, request }) => {
+  const camera = await createCameraFixture(
+    request,
+    uniqueName('Double click'),
+    feeds.main.streamId,
+    feeds.sub.streamId,
+  );
+
+  await openFeeds(page);
+  await assignCamera(page, 0, camera.name);
+  await startCell(page, 0);
+  await waitForPlaying(page, 0);
+
+  const cell = feedCell(page, 0);
+  await cell.locator('video').dblclick();
+  await expect
+    .poll(() =>
+      page.evaluate(() => document.fullscreenElement?.classList.contains('feed-cell') ?? false),
+    )
+    .toBe(true);
+
+  await fullscreenToggle(page, 0).click();
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true);
+  await expectConsumerCount(feeds.sub.path, 1);
+
+  await stopCell(page, 0);
+});
+
+test('M toggles sound while a feed is fullscreen', async ({ page, request }) => {
+  const camera = await createCameraFixture(
+    request,
+    uniqueName('Fullscreen audio'),
+    '301',
+    feeds.second.streamId,
+  );
+
+  await openFeeds(page);
+  await assignCamera(page, 0, camera.name);
+  await startCell(page, 0);
+  await waitForPlaying(page, 0);
+
+  const cell = feedCell(page, 0);
+  const video = cell.locator('video');
+
+  await fullscreenToggle(page, 0).click();
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null)).toBe(true);
+  await expect(cell.getByRole('button', { name: /enable sound/i })).toBeVisible();
+
+  await page.keyboard.press('m');
+  await expect(video).toHaveJSProperty('muted', false);
+  await expect(cell.getByRole('button', { name: /mute/i })).toBeVisible();
+
+  await page.keyboard.press('m');
+  await expect(video).toHaveJSProperty('muted', true);
+
+  await fullscreenToggle(page, 0).click();
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true);
+
+  await stopCell(page, 0);
+  await expectConsumerCount(feeds.second.path, 0);
+});
+
+test('fullscreen leaves the other grid cells streaming', async ({ page, request }) => {
+  const first = await createCameraFixture(
+    request,
+    uniqueName('Fullscreen grid A'),
+    feeds.main.streamId,
+    feeds.sub.streamId,
+  );
+  const second = await createCameraFixture(
+    request,
+    uniqueName('Fullscreen grid B'),
+    '301',
+    feeds.second.streamId,
+  );
+
+  await openFeeds(page);
+  await selectLayout(page, '2 × 2');
+  await assignCamera(page, 0, first.name);
+  await assignCamera(page, 1, second.name);
+  await startCell(page, 0);
+  await startCell(page, 1);
+  await waitForPlaying(page, 0);
+  await waitForPlaying(page, 1);
+  await expectConsumerCount(feeds.sub.path, 1);
+  await expectConsumerCount(feeds.second.path, 1);
+
+  await fullscreenToggle(page, 0).click();
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null)).toBe(true);
+  await expectConsumerCount(feeds.sub.path, 1);
+  await expectConsumerCount(feeds.second.path, 1);
+
+  await fullscreenToggle(page, 0).click();
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true);
+  await expectConsumerCount(feeds.sub.path, 1);
+  await expectConsumerCount(feeds.second.path, 1);
+
+  await page.getByRole('button', { name: 'Stop all' }).click();
+  await expectConsumerCount(feeds.sub.path, 0);
+  await expectConsumerCount(feeds.second.path, 0);
 });
 
 test('switches a live cell between sub and main streams', async ({ page, request }) => {

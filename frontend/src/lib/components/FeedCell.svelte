@@ -13,7 +13,16 @@
     onChoose: () => void;
   } = $props();
 
+  const CONTROLS_HIDE_DELAY_MS = 2500;
+
+  type WebkitDocument = Document & {
+    webkitFullscreenElement?: Element | null;
+    webkitFullscreenEnabled?: boolean;
+    webkitExitFullscreen?: () => Promise<void> | void;
+  };
+
   let videoElement = $state<HTMLVideoElement>();
+  let cellElement = $state<HTMLElement>();
   let status = $state<'idle' | 'connecting' | 'playing' | 'error'>('idle');
   let errorMessage = $state('');
   let player: StreamPlayer | null = null;
@@ -22,6 +31,15 @@
   let stream = $state<CameraStream>('sub');
   let hasAudio = $state(false);
   let audioEnabled = $state(false);
+  let isFullscreen = $state(false);
+  let nativeVideoFullscreen = $state(false);
+  let controlsHidden = $state(false);
+  let fullscreenAvailable = $state(false);
+  let hideControlsTimer: number | null = null;
+  let pointerOverToolbar = false;
+  let suppressClick = false;
+
+  const fullscreenActive = $derived(isFullscreen || nativeVideoFullscreen);
 
   $effect(() => {
     if (stopSignal !== seenStopSignal) {
@@ -40,6 +58,15 @@
     activeCameraId = nextCameraId;
   });
 
+  $effect(() => {
+    if (isFullscreen && status === 'playing') {
+      revealControls();
+    } else {
+      controlsHidden = false;
+      clearControlsTimer();
+    }
+  });
+
   onMount(() => {
     const handleVisibility = () => {
       if (document.hidden) {
@@ -47,11 +74,286 @@
       }
     };
 
+    const webkitDocument = document as WebkitDocument;
+    const webkitCell = cellElement as
+      | (HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void })
+      | undefined;
+    const webkitVideo = videoElement as
+      | (HTMLVideoElement & { webkitEnterFullscreen?: () => void })
+      | undefined;
+
+    fullscreenAvailable = Boolean(
+      (document.fullscreenEnabled && typeof cellElement?.requestFullscreen === 'function') ||
+        (webkitDocument.webkitFullscreenEnabled &&
+          typeof webkitCell?.webkitRequestFullscreen === 'function') ||
+        typeof webkitVideo?.webkitEnterFullscreen === 'function',
+    );
+
     document.addEventListener('visibilitychange', handleVisibility);
-    return () => document.removeEventListener('visibilitychange', handleVisibility);
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
+    videoElement?.addEventListener('webkitbeginfullscreen', handleNativeFullscreenStart);
+    videoElement?.addEventListener('webkitendfullscreen', handleNativeFullscreenEnd);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
+      document.removeEventListener('webkitfullscreenchange', handleFullscreenChange);
+      videoElement?.removeEventListener('webkitbeginfullscreen', handleNativeFullscreenStart);
+      videoElement?.removeEventListener('webkitendfullscreen', handleNativeFullscreenEnd);
+    };
   });
 
-  onDestroy(stop);
+  onDestroy(() => {
+    clearControlsTimer();
+
+    if (cellElement && fullscreenElement() === cellElement) {
+      exitFullscreen();
+    }
+
+    stop();
+  });
+
+  function fullscreenElement(): Element | null {
+    const webkitDocument = document as WebkitDocument;
+    return document.fullscreenElement ?? webkitDocument.webkitFullscreenElement ?? null;
+  }
+
+  function handleFullscreenChange() {
+    const wasFullscreen = isFullscreen;
+    isFullscreen = cellElement !== undefined && fullscreenElement() === cellElement;
+    controlsHidden = false;
+    clearControlsTimer();
+
+    if (isFullscreen) {
+      // Keep pointerOverToolbar: the entry click leaves the pointer over the
+      // toolbar, and no new pointerover event fires when it enters fullscreen.
+      cellElement?.focus({ preventScroll: true });
+      scheduleControlsHide();
+    } else if (wasFullscreen && cellElement?.isConnected) {
+      pointerOverToolbar = false;
+      const toggle = cellElement.querySelector<HTMLElement>('.fullscreen-toggle');
+      (toggle ?? cellElement).focus({ preventScroll: true });
+    }
+  }
+
+  function handleNativeFullscreenStart() {
+    nativeVideoFullscreen = true;
+  }
+
+  function handleNativeFullscreenEnd() {
+    nativeVideoFullscreen = false;
+  }
+
+  async function toggleFullscreen() {
+    const element = cellElement;
+
+    if (!element) {
+      return;
+    }
+
+    try {
+      if (nativeVideoFullscreen) {
+        const webkitVideo = videoElement as
+          | (HTMLVideoElement & { webkitExitFullscreen?: () => void })
+          | undefined;
+        webkitVideo?.webkitExitFullscreen?.();
+        return;
+      }
+
+      if (fullscreenElement() === element) {
+        exitFullscreen();
+        return;
+      }
+
+      if (typeof element.requestFullscreen === 'function') {
+        await element.requestFullscreen();
+        return;
+      }
+
+      const webkitElement = element as HTMLElement & {
+        webkitRequestFullscreen?: () => Promise<void> | void;
+      };
+
+      if (typeof webkitElement.webkitRequestFullscreen === 'function') {
+        await webkitElement.webkitRequestFullscreen();
+        return;
+      }
+
+      const webkitVideo = videoElement as
+        | (HTMLVideoElement & { webkitEnterFullscreen?: () => void })
+        | undefined;
+      webkitVideo?.webkitEnterFullscreen?.();
+    } catch {
+      // Browsers can deny fullscreen. Leave the feed as it is.
+    }
+  }
+
+  function exitFullscreen() {
+    const webkitDocument = document as WebkitDocument;
+
+    try {
+      if (typeof document.exitFullscreen === 'function') {
+        void document.exitFullscreen().catch(() => {
+          // The document may already have left fullscreen.
+        });
+        return;
+      }
+
+      void webkitDocument.webkitExitFullscreen?.();
+    } catch {
+      // The document may already have left fullscreen.
+    }
+  }
+
+  function revealControls() {
+    controlsHidden = false;
+    scheduleControlsHide();
+  }
+
+  function scheduleControlsHide() {
+    clearControlsTimer();
+
+    if (!isFullscreen || status !== 'playing') {
+      return;
+    }
+
+    hideControlsTimer = window.setTimeout(() => {
+      hideControlsTimer = null;
+
+      if (isFullscreen && status === 'playing' && !toolbarHasFocus() && !pointerOverToolbar) {
+        controlsHidden = true;
+      }
+    }, CONTROLS_HIDE_DELAY_MS);
+  }
+
+  function clearControlsTimer() {
+    if (hideControlsTimer !== null) {
+      window.clearTimeout(hideControlsTimer);
+      hideControlsTimer = null;
+    }
+  }
+
+  function toolbarHasFocus(): boolean {
+    const toolbar = cellElement?.querySelector('.feed-toolbar');
+    return toolbar instanceof HTMLElement && toolbar.contains(document.activeElement);
+  }
+
+  function handlePointerMove(event: PointerEvent) {
+    if (!isFullscreen) {
+      return;
+    }
+
+    pointerOverToolbar = pointerInsideToolbar(event.target);
+    revealControls();
+  }
+
+  function handlePointerDown() {
+    if (!isFullscreen) {
+      suppressClick = false;
+      return;
+    }
+
+    if (controlsHidden) {
+      // Revealing the controls makes the buttons hit-testable before this
+      // gesture's click is dispatched, so swallow that click.
+      suppressClick = true;
+      revealControls();
+      return;
+    }
+
+    suppressClick = false;
+  }
+
+  function handleClickCapture(event: MouseEvent) {
+    if (!suppressClick) {
+      return;
+    }
+
+    suppressClick = false;
+
+    // detail === 0 means a keyboard/AT activation, not the pointer gesture
+    // that revealed the controls.
+    if (event.detail === 0) {
+      return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  function pointerInsideToolbar(node: EventTarget | null): boolean {
+    if (!(node instanceof Element)) {
+      return false;
+    }
+
+    const toolbar = cellElement?.querySelector('.feed-toolbar');
+    return toolbar instanceof HTMLElement && (node === toolbar || toolbar.contains(node));
+  }
+
+  function handlePointerOver(event: PointerEvent) {
+    if (!pointerInsideToolbar(event.target)) {
+      return;
+    }
+
+    pointerOverToolbar = true;
+
+    if (isFullscreen) {
+      revealControls();
+    }
+  }
+
+  function handlePointerOut(event: PointerEvent) {
+    if (pointerInsideToolbar(event.relatedTarget)) {
+      return;
+    }
+
+    pointerOverToolbar = false;
+
+    if (isFullscreen) {
+      scheduleControlsHide();
+    }
+  }
+
+  function handleFocusOut(event: FocusEvent) {
+    const next = event.relatedTarget;
+
+    if (next instanceof Node && cellElement?.contains(next)) {
+      return;
+    }
+
+    scheduleControlsHide();
+  }
+
+  function handleKeydown(event: KeyboardEvent) {
+    const fullscreenIsActive =
+      isFullscreen ||
+      nativeVideoFullscreen ||
+      (cellElement !== undefined && fullscreenElement() === cellElement);
+
+    if (!fullscreenIsActive || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) {
+      return;
+    }
+
+    const target = event.target;
+
+    if (
+      target instanceof HTMLElement &&
+      (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
+    ) {
+      return;
+    }
+
+    revealControls();
+
+    if (event.key === 'f' || event.key === 'F') {
+      event.preventDefault();
+      void toggleFullscreen();
+    } else if ((event.key === 'm' || event.key === 'M') && hasAudio) {
+      event.preventDefault();
+      toggleAudio();
+    }
+  }
 
   function start() {
     if (!camera || !videoElement) {
@@ -119,13 +421,31 @@
   }
 </script>
 
-<article class="feed-cell" class:live={status === 'playing'}>
+<svelte:window onkeydown={handleKeydown} />
+
+<article
+  bind:this={cellElement}
+  class="feed-cell"
+  class:live={status === 'playing'}
+  class:fullscreen={isFullscreen}
+  class:controls-hidden={controlsHidden}
+  tabindex="-1"
+  aria-label={camera ? `${camera.name} live feed` : 'Camera feed'}
+  onpointermove={handlePointerMove}
+  onpointerdown={handlePointerDown}
+  onpointerover={handlePointerOver}
+  onpointerout={handlePointerOut}
+  onclickcapture={handleClickCapture}
+  onfocusin={revealControls}
+  onfocusout={handleFocusOut}
+>
   <video
     bind:this={videoElement}
     class="feed-video"
     muted
     playsinline
     aria-label={camera ? `Camera feed: ${camera.name}` : undefined}
+    ondblclick={toggleFullscreen}
   ></video>
 
   {#if camera}
@@ -165,6 +485,7 @@
               class="button small ghost audio-toggle"
               aria-label={audioEnabled ? `Mute ${camera.name}` : `Enable sound for ${camera.name}`}
               aria-pressed={audioEnabled}
+              aria-keyshortcuts={fullscreenActive ? 'M' : undefined}
               title={audioEnabled ? 'Mute' : 'Enable sound'}
               onclick={toggleAudio}
             >
@@ -174,6 +495,43 @@
 
           {#if status === 'playing'}
             <span class="live-badge"><span class="live-dot" aria-hidden="true"></span>Live</span>
+          {/if}
+
+          {#if fullscreenAvailable && (status === 'connecting' || status === 'playing' || fullscreenActive)}
+            <button
+              type="button"
+              class="button small ghost icon-button fullscreen-toggle"
+              aria-label={fullscreenActive
+                ? `Exit fullscreen for ${camera.name}`
+                : `Fullscreen ${camera.name}`}
+              aria-keyshortcuts={fullscreenActive ? 'F' : undefined}
+              title={fullscreenActive ? 'Exit fullscreen (F)' : 'Fullscreen'}
+              onclick={toggleFullscreen}
+            >
+              {#if fullscreenActive}
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path
+                    d="M9 4v4a1 1 0 0 1-1 1H4m16 0h-4a1 1 0 0 1-1-1V4M4 15h4a1 1 0 0 1 1 1v4m6 0v-4a1 1 0 0 1 1-1h4"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              {:else}
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path
+                    d="M4 9V5a1 1 0 0 1 1-1h4m6 0h4a1 1 0 0 1 1 1v4m0 6v4a1 1 0 0 1-1 1h-4m-6 0H5a1 1 0 0 1-1-1v-4"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              {/if}
+            </button>
           {/if}
 
           {#if status === 'connecting' || status === 'playing'}

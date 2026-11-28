@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Live and recorded audio for RTSP and Hikvision SDK streams, transcoded to AAC-LC
   and muted by default until enabled per viewer. If a mapped audio stream stalls
   the muxer, the web client reconnects to a video-only stream.
+- Fullscreen live cells with auto-hiding custom controls, quality and sound
+  switching, `F`/`Esc` exit and `M` sound shortcuts, and double-click to enter.
+  Fullscreen never restarts the stream or stops other cells.
 
 ## [0.1.0] - 2026-11-23
 

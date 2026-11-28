@@ -31,6 +31,9 @@ stream. The same rule applies to recorded playback.
   add cameras with their ISAPI main and sub stream IDs. Stored in SQLite.
 - **Main/Sub switching** — feeds use the substream by default and can switch to the
   main stream per cell while live.
+- **Fullscreen live view** — expand a live cell to the whole screen with auto-hiding
+  controls for quality, sound, and stop. Double-click the video to enter fullscreen;
+  press `F` or `Esc` to exit and `M` to toggle sound.
 - **Accounts** — cookie-based login, PBKDF2 password hashes, admin-managed users.
   No public registration.
 - **Self-hosted** — single Docker image (plus an optional private SDK variant),
@@ -293,8 +296,11 @@ written to SQLite.
 1. Add NVRs and cameras under **NVRs**. The NVR time zone is detected automatically;
    set an IANA override there if recordings are shifted.
 2. Open **Live**, choose a grid layout, and click a cell to pick a camera.
-3. Press **Start** in the cell. Use **Sub/Main** to change quality, and **Stop** when
-   you are done.
+3. Press **Start** in the cell. Use **Sub/Main** to change quality, the fullscreen
+   button or a double-click on the video to fill the screen, and **Stop** when you
+   are done. In fullscreen the toolbar auto-hides; move the pointer, tap, or press a
+   key to show it again. Press `F` or `Esc` to exit fullscreen and `M` to toggle
+   sound.
 4. Use **Stop all** to release every stream at once.
 5. Open **Playback**, choose a camera and a From/To date-time range, then press
    **Search recordings**. Hover or focus a recording on the timeline for details and
