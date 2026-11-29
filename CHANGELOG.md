@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- NVR connection testing from the Add/Edit form and each saved NVR card, using the
+  ISAPI device-info endpoint. Tests run only on demand; there is no background
+  polling or status badge.
+- Camera discovery for channels already configured on an NVR, including online
+  state, device metadata, already-imported detection, and hybrid stream-ID
+  safeguards. Importing creates Peekaboo cameras only; the NVR is not changed.
 - Live and recorded audio for RTSP and Hikvision SDK streams, transcoded to AAC-LC
   and muted by default until enabled per viewer. If a mapped audio stream stalls
   the muxer, the web client reconnects to a video-only stream.

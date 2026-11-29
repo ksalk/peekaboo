@@ -27,8 +27,10 @@ stream. The same rule applies to recorded playback.
   entries into ranges, and show them as day timelines with hover details and direct
   playback links. No persistent alert-stream connection and no local alarm history.
 - **NVR and camera management** — add an NVR by IP/hostname (or an explicit RTSP URL),
-  choose RTSP + ISAPI or the Hikvision SDK transport, optionally pin its time zone, then
-  add cameras with their ISAPI main and sub stream IDs. Stored in SQLite.
+  choose RTSP + ISAPI or the Hikvision SDK transport, optionally pin its time zone,
+  test its ISAPI connection, discover cameras already configured on it and import
+  them, or add cameras manually with their ISAPI main and sub stream IDs. Stored in
+  SQLite.
 - **Main/Sub switching** — feeds use the substream by default and can switch to the
   main stream per cell while live.
 - **Fullscreen live view** — expand a live cell to the whole screen with auto-hiding
@@ -259,6 +261,37 @@ Then add a camera under that NVR with:
 An ISAPI stream ID is `channel number × 100 + stream type`, where stream type `1` is
 main, `2` is sub, and `3` is third stream. For example, channel 1 main is `101`,
 channel 1 sub is `102`, and channel 16 main is `1601`.
+
+### Testing an NVR connection
+
+**Test connection** appears in the Add/Edit NVR form and on each saved NVR card. It
+requests `GET /ISAPI/System/deviceInfo` through the same HTTP(S) endpoint and
+credentials used for playback, then reports the NVR name, model, firmware, and
+latency, or an actionable error. This verifies the ISAPI service and credentials; it
+does not probe the RTSP or SDK streaming port. It runs only when you press the
+button, and Peekaboo keeps no background health status.
+
+### Camera discovery
+
+**Discover cameras** reads the channels already configured on the NVR:
+
+- `GET /ISAPI/ContentMgmt/InputProxy/channels`
+- `GET /ISAPI/ContentMgmt/InputProxy/channels/status`
+- `GET /ISAPI/Streaming/channels`
+
+The panel shows each channel's name, main and sub stream IDs, online state, IP
+address, model, serial number, and firmware. **Import selected** creates Peekaboo
+cameras for the selected channels; it never changes the NVR configuration, and rows
+already imported are disabled.
+
+Discovery prefers the NVR's authoritative streaming channel IDs. On hybrid
+analog+IP NVRs, if a stream ID had to be inferred rather than reported, the row says
+so — verify it before importing. The NVR account needs remote channel management or
+configuration permission in addition to streaming rights. Older firmware that does
+not expose these endpoints returns a clear error instead of an empty list.
+
+See [docs/discovery.md](docs/discovery.md) for the endpoints, API, mapping rules, and
+troubleshooting.
 
 Recording search needs an NVR account with remote playback and recording-search
 permissions. Motion alarm search needs permission to read the NVR log. Grant those
@@ -550,7 +583,8 @@ See [SECURITY.md](SECURITY.md) for reporting a vulnerability.
 - One app instance per database; streaming state is in-process and not clustered.
 - No in-app recording, export/download, PTZ controls, or automatic live-stream
   reconnect (reconnect is deliberately manual so a stopped stream cannot start itself).
-- No automatic NVR channel discovery; add camera stream IDs manually.
+- No background NVR scanning; connection tests and camera discovery run only when
+  you press the button on the NVRs page.
 - For RTSP NVRs, recording search requires the NVR's HTTP(S) ISAPI service to be
   reachable from the Peekaboo server, and the NVR account needs remote
   playback/recording-search rights. A custom web port is global via
