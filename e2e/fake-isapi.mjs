@@ -43,7 +43,59 @@ async function handle(request, response) {
     response.writeHead(200, { 'Content-Type': 'application/xml' });
     response.end(
       '<?xml version="1.0" encoding="UTF-8"?>' +
-        '<DeviceInfo><deviceName>Peekaboo E2E NVR</deviceName></DeviceInfo>',
+        '<DeviceInfo version="2.0" xmlns="http://www.isapi.org/ver20/XMLSchema">' +
+        '<deviceName>Peekaboo E2E NVR</deviceName>' +
+        '<deviceDescription>NVR</deviceDescription>' +
+        '<deviceStatus>normal</deviceStatus>' +
+        '<model>DS-7616NI-K2</model>' +
+        '<serialNumber>E2E-NVR-123456</serialNumber>' +
+        '<firmwareVersion>V4.30.000</firmwareVersion>' +
+        '<deviceType>NVR</deviceType>' +
+        '</DeviceInfo>',
+    );
+    return;
+  }
+
+  if (request.method === 'GET' && request.url === '/ISAPI/ContentMgmt/InputProxy/channels') {
+    response.writeHead(200, { 'Content-Type': 'application/xml' });
+    response.end(
+      '<?xml version="1.0" encoding="UTF-8"?>' +
+        '<InputProxyChannelList version="2.0" xmlns="http://www.isapi.org/ver20/XMLSchema">' +
+        inputProxyChannel(1, 'Front door', '192.168.1.65', 'E2E-CAM-1') +
+        inputProxyChannel(2, 'Garden', '192.168.1.66', 'E2E-CAM-2') +
+        '</InputProxyChannelList>',
+    );
+    return;
+  }
+
+  if (
+    request.method === 'GET' &&
+    request.url === '/ISAPI/ContentMgmt/InputProxy/channels/status'
+  ) {
+    response.writeHead(200, { 'Content-Type': 'application/xml' });
+    response.end(
+      '<?xml version="1.0" encoding="UTF-8"?>' +
+        '<InputProxyChannelStatusList version="2.0" ' +
+        'xmlns="http://www.isapi.org/ver20/XMLSchema">' +
+        inputProxyStatus(1, true, [101, 102], 'connect') +
+        inputProxyStatus(2, false, [201, 202], 'netUnreachable') +
+        '</InputProxyChannelStatusList>',
+    );
+    return;
+  }
+
+  if (request.method === 'GET' && request.url === '/ISAPI/Streaming/channels') {
+    response.writeHead(200, { 'Content-Type': 'application/xml' });
+    response.end(
+      '<?xml version="1.0" encoding="UTF-8"?>' +
+        '<StreamingChannelList version="2.0" xmlns="http://www.isapi.org/ver20/XMLSchema">' +
+        streamingChannel(101, 'Front door', true, 1) +
+        streamingChannel(102, 'Front door sub', true, 1) +
+        streamingChannel(201, 'Garden', true, 2) +
+        streamingChannel(202, 'Garden sub', true, 2) +
+        streamingChannel(301, 'Roof', true, 3) +
+        streamingChannel(302, 'Roof sub', true, 3) +
+        '</StreamingChannelList>',
     );
     return;
   }
@@ -213,6 +265,52 @@ async function handle(request, response) {
 
   response.writeHead(404, { 'Content-Type': 'text/plain' });
   response.end('not found');
+}
+
+function inputProxyChannel(id, name, ipAddress, serialNumber) {
+  return (
+    '<InputProxyChannel>' +
+    `<id>${id}</id>` +
+    `<name>${name}</name>` +
+    '<sourceInputPortDescriptor>' +
+    '<adminProtocol>HIKVISION</adminProtocol>' +
+    '<addressingFormatType>ipaddress</addressingFormatType>' +
+    `<ipAddress>${ipAddress}</ipAddress>` +
+    '<managePortNo>8000</managePortNo>' +
+    `<serialNumber>${serialNumber}</serialNumber>` +
+    '<firmwareVersion>V5.7.1</firmwareVersion>' +
+    '<deviceTypeName>DS-2CD2143G2</deviceTypeName>' +
+    '</sourceInputPortDescriptor>' +
+    '</InputProxyChannel>'
+  );
+}
+
+function inputProxyStatus(id, online, streamIds, detectResult) {
+  return (
+    '<InputProxyChannelStatus>' +
+    `<id>${id}</id>` +
+    `<online>${online}</online>` +
+    '<streamingProxyChannelIdList>' +
+    streamIds
+      .map((streamId) => `<streamingProxyChannelId>${streamId}</streamingProxyChannelId>`)
+      .join('') +
+    '</streamingProxyChannelIdList>' +
+    `<chanDetectResult>${detectResult}</chanDetectResult>` +
+    '</InputProxyChannelStatus>'
+  );
+}
+
+function streamingChannel(id, name, enabled, videoInputChannelId) {
+  return (
+    '<StreamingChannel>' +
+    `<id>${id}</id>` +
+    `<channelName>${name}</channelName>` +
+    `<enabled>${enabled}</enabled>` +
+    '<Video>' +
+    `<videoInputChannelID>${videoInputChannelId}</videoInputChannelID>` +
+    '</Video>' +
+    '</StreamingChannel>'
+  );
 }
 
 function resultXml(trackId, status, numOfMatches, segments) {
