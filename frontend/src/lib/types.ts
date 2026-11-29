@@ -25,6 +25,19 @@ export interface NvrClock {
   error: string | null;
 }
 
+export interface NvrProbeResult {
+  online: boolean;
+  checkedAt: string;
+  latencyMs: number | null;
+  deviceName: string | null;
+  model: string | null;
+  serialNumber: string | null;
+  firmwareVersion: string | null;
+  deviceType: string | null;
+  deviceStatus: string | null;
+  error: string | null;
+}
+
 export type CameraStream = 'main' | 'sub';
 
 export interface Camera {

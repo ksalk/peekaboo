@@ -3,6 +3,7 @@ import type {
   Camera,
   Nvr,
   NvrClock,
+  NvrProbeResult,
   RecordingSearchResult,
   User,
 } from './types';
@@ -120,6 +121,15 @@ export const api = {
     request<void>(`/api/nvrs/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   getNvrClock: (id: string) =>
     request<NvrClock>(`/api/nvrs/${encodeURIComponent(id)}/clock`),
+  probeNvr: (id: string) =>
+    request<NvrProbeResult>(`/api/nvrs/${encodeURIComponent(id)}/probe`, {
+      method: 'POST',
+    }),
+  probeNvrAddress: (baseUrl: string) =>
+    request<NvrProbeResult>('/api/nvrs/probe', {
+      method: 'POST',
+      body: JSON.stringify({ baseUrl }),
+    }),
 
   listCameras: () => request<Camera[]>('/api/cameras'),
   createCamera: (nvrId: string, name: string, mainStreamId: string, subStreamId: string) =>

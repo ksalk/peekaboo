@@ -3,7 +3,8 @@
   import { SvelteSet } from 'svelte/reactivity';
   import { api, ApiError, errorMessage } from '../api';
   import { parseLocalDateTimeInput, toDisplayDateTime } from '../date-time';
-  import type { Camera, Nvr, NvrClock } from '../types';
+  import { probeSummary } from '../nvr-probe';
+  import type { Camera, Nvr, NvrClock, NvrProbeResult } from '../types';
 
   type NvrForm = {
     id: string | null;
@@ -50,6 +51,14 @@
   let clockErrors = $state<Record<string, string>>({});
   let clockLoading = new SvelteSet<string>();
 
+  let probeResults = $state<Record<string, NvrProbeResult>>({});
+  let probeErrors = $state<Record<string, string>>({});
+  let probeLoading = new SvelteSet<string>();
+
+  let nvrFormProbe = $state<NvrProbeResult | null>(null);
+  let nvrFormProbeError = $state<string | null>(null);
+  let nvrFormProbing = $state(false);
+
   const timeZones = supportedTimeZones();
 
   onMount(() => {
@@ -88,6 +97,7 @@
       timeZone: '',
     };
     nvrFormError = null;
+    clearNvrFormProbe();
     cameraForm = null;
     cameraFormError = null;
   }
@@ -102,6 +112,7 @@
       timeZone: nvr.timeZone,
     };
     nvrFormError = null;
+    clearNvrFormProbe();
     cameraForm = null;
     cameraFormError = null;
   }
@@ -109,6 +120,7 @@
   function cancelNvrForm() {
     nvrForm = null;
     nvrFormError = null;
+    clearNvrFormProbe();
   }
 
   async function saveNvr(event: SubmitEvent) {
@@ -142,6 +154,7 @@
           camera.nvrId === updated.id ? { ...camera, nvrName: updated.name } : camera,
         );
         clearClockState(updated.id);
+        clearNvrProbeState(updated.id);
       } else {
         const created = await api.createNvr(
           form.name.trim(),
@@ -188,6 +201,7 @@
     nvrs = nvrs.filter((existing) => existing.id !== nvr.id);
     cameras = cameras.filter((camera) => camera.nvrId !== nvr.id);
     clearClockState(nvr.id);
+    clearNvrProbeState(nvr.id);
 
     if (nvrForm?.id === nvr.id) {
       nvrForm = null;
@@ -325,6 +339,79 @@
     }
   }
 
+  async function testNvr(nvr: Nvr) {
+    const nvrId = nvr.id;
+    const baseUrl = nvr.baseUrl;
+    clearNvrProbeState(nvrId);
+    probeLoading.add(nvrId);
+
+    try {
+      const result = await api.probeNvr(nvrId);
+      if (isCurrentNvr(nvrId, baseUrl)) {
+        probeResults = { ...probeResults, [nvrId]: result };
+      }
+    } catch (cause) {
+      if (isCurrentNvr(nvrId, baseUrl)) {
+        probeErrors = { ...probeErrors, [nvrId]: errorMessage(cause) };
+      }
+    } finally {
+      probeLoading.delete(nvrId);
+    }
+  }
+
+  function isCurrentNvr(id: string, baseUrl: string): boolean {
+    return nvrs.some((nvr) => nvr.id === id && nvr.baseUrl === baseUrl);
+  }
+
+  async function testNvrForm() {
+    const form = nvrForm;
+    if (!form || nvrFormProbing) {
+      return;
+    }
+
+    const baseUrl = form.baseUrl.trim();
+    if (!baseUrl) {
+      nvrFormProbeError = 'NVR address is required.';
+      return;
+    }
+
+    nvrFormProbe = null;
+    nvrFormProbeError = null;
+    nvrFormProbing = true;
+
+    try {
+      const result = await api.probeNvrAddress(baseUrl);
+      if (nvrForm === form && form.baseUrl.trim() === baseUrl) {
+        nvrFormProbe = result;
+      }
+    } catch (cause) {
+      if (nvrForm === form && form.baseUrl.trim() === baseUrl) {
+        nvrFormProbeError = errorMessage(cause);
+      }
+    } finally {
+      nvrFormProbing = false;
+    }
+  }
+
+  function clearNvrFormProbe() {
+    nvrFormProbe = null;
+    nvrFormProbeError = null;
+  }
+
+  function clearNvrProbeState(id: string) {
+    if (probeResults[id]) {
+      const next = { ...probeResults };
+      delete next[id];
+      probeResults = next;
+    }
+
+    if (probeErrors[id] !== undefined) {
+      const next = { ...probeErrors };
+      delete next[id];
+      probeErrors = next;
+    }
+  }
+
   function formatClock(clock: NvrClock): string {
     const wall = clock.localTime.slice(0, 19);
     const parsed = parseLocalDateTimeInput(wall);
@@ -398,6 +485,7 @@
           placeholder="192.168.1.64"
           spellcheck="false"
           autocapitalize="none"
+          oninput={clearNvrFormProbe}
           required
         />
       </label>
@@ -462,11 +550,31 @@
         {/if}
       </p>
 
+      {#if nvrFormProbe}
+        {#if nvrFormProbe.online}
+          <p class="hint">{probeSummary(nvrFormProbe)}</p>
+        {:else}
+          <div class="alert" role="alert">
+            {nvrFormProbe.error ?? 'The NVR is offline.'}
+          </div>
+        {/if}
+      {:else if nvrFormProbeError}
+        <div class="alert" role="alert">{nvrFormProbeError}</div>
+      {/if}
+
       {#if nvrFormError}
         <div class="alert" role="alert">{nvrFormError}</div>
       {/if}
 
       <div class="actions">
+        <button
+          class="button"
+          type="button"
+          onclick={() => void testNvrForm()}
+          disabled={nvrSaving || nvrFormProbing}
+        >
+          {nvrFormProbing ? 'Testing…' : 'Test connection'}
+        </button>
         <button class="button ghost" type="button" onclick={cancelNvrForm} disabled={nvrSaving}>
           Cancel
         </button>
@@ -514,6 +622,31 @@
                   </span>
                 {:else if clockErrors[nvr.id]}
                   <span class="nvr-clock-error">{clockErrors[nvr.id]}</span>
+                {/if}
+              </div>
+              <div class="nvr-clock">
+                <button
+                  class="button small ghost"
+                  type="button"
+                  aria-label={probeLoading.has(nvr.id)
+                    ? `Testing connection for ${nvr.name}`
+                    : `Test connection for ${nvr.name}`}
+                  disabled={probeLoading.has(nvr.id)}
+                  onclick={() => void testNvr(nvr)}
+                >
+                  {probeLoading.has(nvr.id) ? 'Testing…' : 'Test connection'}
+                </button>
+                {#if probeResults[nvr.id]}
+                  {@const probe = probeResults[nvr.id]!}
+                  {#if probe.online}
+                    <span class="muted small-text">{probeSummary(probe)}</span>
+                  {:else}
+                    <span class="nvr-clock-error">
+                      {probe.error ?? 'The NVR is offline.'}
+                    </span>
+                  {/if}
+                {:else if probeErrors[nvr.id]}
+                  <span class="nvr-clock-error">{probeErrors[nvr.id]}</span>
                 {/if}
               </div>
             </div>
