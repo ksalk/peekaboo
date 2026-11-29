@@ -24,6 +24,7 @@ internal sealed class ApiTestHost : IDisposable
     public ApiTestHost(
         IReadOnlyDictionary<string, string?>? settings = null,
         IIsapiClient? isapiClient = null,
+        IIsapiStreamInfoClient? streamInfoClient = null,
         IIsapiAlarmLogClient? alarmLogClient = null,
         INvrClockResolver? clockResolver = null,
         INvrProbeService? probeService = null,
@@ -52,6 +53,15 @@ internal sealed class ApiTestHost : IDisposable
                 {
                     services.RemoveAll<IIsapiClient>();
                     services.AddSingleton(isapiClient);
+                });
+            }
+
+            if (streamInfoClient is not null)
+            {
+                builder.ConfigureTestServices(services =>
+                {
+                    services.RemoveAll<IIsapiStreamInfoClient>();
+                    services.AddSingleton(streamInfoClient);
                 });
             }
 

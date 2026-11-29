@@ -66,7 +66,7 @@ public static class StreamEndpoints
             context.RequestAborted);
     }
 
-    private static bool TryParseStream(string? value, out CameraStream stream)
+    internal static bool TryParseStream(string? value, out CameraStream stream)
     {
         var normalized = value?.Trim();
 
