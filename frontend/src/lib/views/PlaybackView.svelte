@@ -4,6 +4,7 @@
   import DateTimeField from '../components/DateTimeField.svelte';
   import PlaybackTimeline from '../components/PlaybackTimeline.svelte';
   import SearchStatus from '../components/SearchStatus.svelte';
+  import StreamInfoOverlay from '../components/StreamInfoOverlay.svelte';
   import {
     formatDate,
     formatTime,
@@ -66,7 +67,8 @@
   let videoElement = $state<HTMLVideoElement>();
   let playerCard = $state<HTMLElement>();
   let cameraSelect = $state<HTMLSelectElement>();
-  let player: StreamPlayer | null = null;
+  let player = $state<StreamPlayer | null>(null);
+  let infoVisible = $state(false);
   let searchController: AbortController | null = null;
   let copyTimer: number | null = null;
   let playRequest = 0;
@@ -81,6 +83,11 @@
   } | null>(null);
 
   const canSearch = $derived(!searching && cameraId !== '' && !camerasLoading);
+  const playerCameraName = $derived(
+    result?.cameraName ??
+      cameras.find((camera) => camera.id === cameraId)?.name ??
+      'Recording',
+  );
   const filtersDirty = $derived(
     (result !== null || motionWindow !== null) &&
       (from !== searchedFrom || to !== searchedTo),
@@ -515,6 +522,7 @@
         if (player === instance) {
           playerStatus = 'error';
           playerError = message;
+          infoVisible = false;
         }
       },
       onEnded: () => {
@@ -557,7 +565,15 @@
     playerError = '';
     hasAudio = false;
     audioEnabled = false;
+    infoVisible = false;
     copyState = null;
+  }
+
+  function closeInfo() {
+    infoVisible = false;
+    playerCard
+      ?.querySelector<HTMLElement>('.info-toggle')
+      ?.focus({ preventScroll: true });
   }
 
   function closePlayer() {
@@ -753,7 +769,7 @@
       <article class="card playback-player" bind:this={playerCard} tabindex="-1">
         <header class="playback-player-header">
           <div>
-            <h2>{result?.cameraName ?? cameras.find((camera) => camera.id === cameraId)?.name}</h2>
+            <h2>{playerCameraName}</h2>
             <p class="muted">
               {formatDate(selectedSegment.start)} ·
               {formatTime(selectedSegment.start)} – {formatTime(selectedSegment.end)}
@@ -761,6 +777,16 @@
           </div>
 
           <div class="actions">
+            <button
+              class="button small info-toggle"
+              type="button"
+              aria-label={infoVisible ? 'Hide stream info' : 'Show stream info'}
+              aria-expanded={infoVisible}
+              onclick={() => (infoVisible = !infoVisible)}
+            >
+              Info
+            </button>
+
             {#if hasAudio && (playerStatus === 'connecting' || playerStatus === 'playing')}
               <button
                 class="button small audio-toggle"
@@ -799,7 +825,7 @@
           </div>
         </header>
 
-        <div class="playback-video-wrap" aria-live="polite">
+        <div class="playback-video-wrap">
           <video
             bind:this={videoElement}
             class="playback-video"
@@ -811,20 +837,31 @@
           ></video>
 
           {#if playerStatus === 'connecting'}
-            <div class="playback-overlay">
+            <div class="playback-overlay" aria-live="polite">
               <span class="spinner" aria-hidden="true"></span>
               <span>Starting playback…</span>
             </div>
           {:else if playerStatus === 'error'}
-            <div class="playback-overlay error">
+            <div class="playback-overlay error" role="alert">
               <span>Playback failed</span>
               <span class="playback-overlay-detail">{playerError}</span>
             </div>
           {:else if playerStatus === 'ended'}
-            <div class="playback-overlay">
+            <div class="playback-overlay" aria-live="polite">
               <span>Playback ended</span>
             </div>
           {/if}
+
+          <StreamInfoOverlay
+            visible={infoVisible}
+            mode="playback"
+            cameraId={cameraId}
+            cameraName={playerCameraName}
+            recording={selectedSegment}
+            player={player}
+            video={videoElement}
+            onClose={closeInfo}
+          />
         </div>
 
         <div class="playback-jump">

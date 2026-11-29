@@ -70,6 +70,26 @@ test('searches, copies, and plays a recording', async ({ page, context, request 
   await expect(page.locator('.playback-video')).toHaveJSProperty('controls', true);
   await expect(page.locator('.playback-jump')).toBeVisible();
 
+  const infoButton = page.getByRole('button', {
+    name: 'Show stream info',
+    exact: true,
+  });
+  await infoButton.click();
+
+  const infoPanel = page.locator('.stream-info-card');
+  const streamSection = infoPanel.locator('.stream-info-section').first();
+  await expect(infoPanel).toBeVisible();
+  await expect(streamSection).toContainText(/640\s*×\s*360/);
+  await expect(streamSection).toContainText(/\d+\.\d fps/);
+  await expect(infoPanel).toContainText('Recording codec');
+  await expect(infoPanel).toContainText('H.264-BP');
+
+  await infoPanel
+    .getByRole('button', { name: 'Close stream information' })
+    .click();
+  await expect(infoPanel).toHaveCount(0);
+  await expect(infoButton).toBeFocused();
+
   const soundButton = page.getByRole('button', {
     name: 'Enable sound for recording playback',
   });
