@@ -57,6 +57,7 @@ builder.Services.AddSingleton<NvrClockResolver>();
 builder.Services.AddSingleton<INvrClockResolver>(
     services => services.GetRequiredService<NvrClockResolver>());
 builder.Services.AddSingleton<IIsapiClient, IsapiClient>();
+builder.Services.AddSingleton<IIsapiDiscoveryClient, IsapiDiscoveryClient>();
 builder.Services.AddSingleton<IIsapiAlarmLogClient, IsapiAlarmLogClient>();
 // Any future cache consumer must set MemoryCacheEntryOptions.Size.
 builder.Services.AddMemoryCache(options => options.SizeLimit = 100_000);
