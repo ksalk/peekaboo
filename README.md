@@ -36,6 +36,10 @@ stream. The same rule applies to recorded playback.
 - **Fullscreen live view** — expand a live cell to the whole screen with auto-hiding
   controls for quality, sound, and stop. Double-click the video to enter fullscreen;
   press `F` or `Esc` to exit and `M` to toggle sound.
+- **Stream info** — an Info button on live cells and the playback player shows the
+  actual resolution, measured frame rate, codec, data rate, buffer, and dropped
+  frames. Live cells also show the NVR's configured encoding from ISAPI when it is
+  reachable, without starting an extra ffmpeg process.
 - **Accounts** — cookie-based login, PBKDF2 password hashes, admin-managed users.
   No public registration.
 - **Self-hosted** — single Docker image (plus an optional private SDK variant),
@@ -331,20 +335,25 @@ written to SQLite.
 2. Open **Live**, choose a grid layout, and click a cell to pick a camera.
 3. Press **Start** in the cell. Use **Sub/Main** to change quality, the fullscreen
    button or a double-click on the video to fill the screen, and **Stop** when you
-   are done. In fullscreen the toolbar auto-hides; move the pointer, tap, or press a
-   key to show it again. Press `F` or `Esc` to exit fullscreen and `M` to toggle
-   sound.
+   are done. Press **Info** (or `I` in fullscreen) for the stream-information overlay.
+   In fullscreen the toolbar auto-hides; move the pointer, tap, or press a key to show
+   it again. Press `F` or `Esc` to exit fullscreen and `M` to toggle sound.
 4. Use **Stop all** to release every stream at once.
 5. Open **Playback**, choose a camera and a From/To date-time range, then press
    **Search recordings**. Hover or focus a recording on the timeline for details and
-   click it to watch. For RTSP NVRs, **Copy stream URL** in the player header copies the
-   credential-free RTSP URL for another player. The player has native browser controls;
-   drag **Jump to** and press **Play from here** to restart the NVR stream at another
-   time. **Close** releases the playback stream.
+   click it to watch. Press **Info** in the player header for the measured playback
+   resolution, frame rate, codec, and data rate, plus the recording's codec. For RTSP
+   NVRs, **Copy stream URL** in the player header copies the credential-free RTSP URL
+   for another player. The player has native browser controls; drag **Jump to** and
+   press **Play from here** to restart the NVR stream at another time. **Close**
+   releases the playback stream.
 6. Playback stops on tab hide and resumes from roughly the last position when the tab
    becomes visible again. Navigation, camera changes, and new searches stop it without
    resuming. Changing the time range keeps the current results and player until you
    search again.
+
+See [docs/stream-info.md](docs/stream-info.md) for what the overlay measures versus
+what the NVR reports as configured encoding, the API response, and troubleshooting.
 
 Assignments are stored per layout in this browser's `localStorage`; they survive
 reloads but never start streams automatically. The selected Playback camera is
