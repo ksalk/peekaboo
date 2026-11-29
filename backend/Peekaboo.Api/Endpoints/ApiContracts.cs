@@ -17,4 +17,6 @@ public sealed record NvrRequest(
 
 public sealed record NvrProbeRequest(string? BaseUrl);
 
+public sealed record CameraImportRequest(IReadOnlyList<int>? ChannelIds);
+
 public sealed record CameraRequest(string? Name, string? MainStreamId, string? SubStreamId);

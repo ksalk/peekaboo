@@ -31,6 +31,7 @@ public static class NvrEndpoints
         group.MapGet("/{id}/discovery", DiscoverCameras);
 
         group.MapPost("/{id}/cameras", CreateCamera);
+        group.MapPost("/{id}/cameras/import", ImportCameras);
         group.MapPut("/{id}/cameras/{cameraId}", UpdateCamera);
         group.MapDelete("/{id}/cameras/{cameraId}", DeleteCamera);
 
@@ -95,6 +96,60 @@ public static class NvrEndpoints
             logger.LogWarning(
                 exception,
                 "Camera discovery for NVR {NvrId} failed with {FailureKind}",
+                id,
+                exception.Kind);
+
+            return MapDiscoveryFailure(exception);
+        }
+    }
+
+    private static async Task<IResult> ImportCameras(
+        string id,
+        CameraImportRequest request,
+        NvrService nvrs,
+        ICameraImportService imports,
+        ILogger<CameraImportService> logger,
+        CancellationToken cancellationToken)
+    {
+        if (request.ChannelIds is null || request.ChannelIds.Count == 0)
+        {
+            return Results.Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                title: "Select at least one camera to import.");
+        }
+
+        if (request.ChannelIds.Count > 512)
+        {
+            return Results.Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                title: "At most 512 cameras can be imported at once.");
+        }
+
+        if (request.ChannelIds.Any(channelId => channelId < 1))
+        {
+            return Results.Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                title: "Channel IDs must be positive.");
+        }
+
+        var nvr = nvrs.Get(id);
+        if (nvr is null)
+        {
+            return Results.NotFound();
+        }
+
+        try
+        {
+            return Results.Ok(await imports.ImportAsync(
+                nvr,
+                request.ChannelIds,
+                cancellationToken));
+        }
+        catch (IsapiException exception)
+        {
+            logger.LogWarning(
+                exception,
+                "Camera import for NVR {NvrId} failed with {FailureKind}",
                 id,
                 exception.Kind);
 

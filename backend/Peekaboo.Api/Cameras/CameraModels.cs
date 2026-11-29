@@ -18,6 +18,11 @@ public sealed record CameraDto(
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt);
 
+public sealed record NewCamera(
+    string Name,
+    string MainStreamId,
+    string SubStreamId);
+
 public sealed record CameraStreamTarget(
     string CameraId,
     string CameraName,

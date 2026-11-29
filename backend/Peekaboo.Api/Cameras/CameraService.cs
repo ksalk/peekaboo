@@ -95,6 +95,85 @@ public sealed class CameraService(AppDatabase database)
         return camera;
     }
 
+    public IReadOnlyList<CameraDto>? CreateMany(
+        string nvrId,
+        IReadOnlyList<NewCamera> requests)
+    {
+        if (requests.Count == 0)
+        {
+            return [];
+        }
+
+        var now = DateTimeOffset.UtcNow;
+
+        using var connection = database.Open();
+        using var transaction = connection.BeginTransaction();
+
+        if (!NvrExists(connection, transaction, nvrId))
+        {
+            transaction.Rollback();
+            return null;
+        }
+
+        var streamIds = new HashSet<string>(StringComparer.Ordinal);
+        using (var command = connection.CreateCommand())
+        {
+            command.Transaction = transaction;
+            command.CommandText =
+                "SELECT main_stream_id, sub_stream_id FROM cameras WHERE nvr_id = $nvrId";
+            command.Parameters.AddWithValue("$nvrId", nvrId);
+
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                streamIds.Add(reader.GetString(0));
+                streamIds.Add(reader.GetString(1));
+            }
+        }
+
+        var created = new List<CameraDto>();
+
+        foreach (var request in requests)
+        {
+            if (streamIds.Contains(request.MainStreamId) ||
+                streamIds.Contains(request.SubStreamId))
+            {
+                continue;
+            }
+
+            var id = Guid.NewGuid().ToString("N");
+            using (var command = connection.CreateCommand())
+            {
+                command.Transaction = transaction;
+                command.CommandText = """
+                    INSERT INTO cameras (
+                        id, nvr_id, name, main_stream_id, sub_stream_id, created_at, updated_at)
+                    VALUES (
+                        $id, $nvrId, $name, $mainStreamId, $subStreamId, $createdAt, $updatedAt)
+                    """;
+                command.Parameters.AddWithValue("$id", id);
+                command.Parameters.AddWithValue("$nvrId", nvrId);
+                command.Parameters.AddWithValue("$name", request.Name);
+                command.Parameters.AddWithValue("$mainStreamId", request.MainStreamId);
+                command.Parameters.AddWithValue("$subStreamId", request.SubStreamId);
+                command.Parameters.AddWithValue("$createdAt", Timestamp(now));
+                command.Parameters.AddWithValue("$updatedAt", Timestamp(now));
+                command.ExecuteNonQuery();
+            }
+
+            streamIds.Add(request.MainStreamId);
+            streamIds.Add(request.SubStreamId);
+
+            if (Get(connection, id, transaction) is { } camera)
+            {
+                created.Add(camera);
+            }
+        }
+
+        transaction.Commit();
+        return created;
+    }
+
     public CameraDto? Update(
         string nvrId,
         string cameraId,

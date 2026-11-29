@@ -53,6 +53,25 @@ public sealed class CameraServiceTests : IDisposable
     }
 
     [Fact]
+    public void Create_many_inserts_new_cameras_and_skips_duplicate_stream_ids()
+    {
+        var nvr = _nvrs.Create("House NVR", "rtsp://192.168.1.64:554");
+
+        var created = _cameras.CreateMany(
+            nvr.Id,
+            [
+                new NewCamera("Front door", "101", "102"),
+                new NewCamera("Garden", "201", "202"),
+                new NewCamera("Duplicate", "101", "102"),
+            ]);
+
+        Assert.NotNull(created);
+        Assert.Equal(2, created!.Count);
+        Assert.Equal(2, _cameras.ListForNvr(nvr.Id).Count);
+        Assert.Null(_cameras.CreateMany("missing", [new NewCamera("Orphan", "301", "302")]));
+    }
+
+    [Fact]
     public void Camera_is_scoped_to_its_nvr()
     {
         var firstNvr = _nvrs.Create("First NVR", "rtsp://192.168.1.64:554");
