@@ -41,6 +41,7 @@ builder.Services.AddSingleton<PasswordHasher>();
 builder.Services.AddSingleton<AuthService>();
 builder.Services.AddSingleton<NvrService>();
 builder.Services.AddSingleton<CameraService>();
+builder.Services.AddSingleton<ICameraDiscoveryService, CameraDiscoveryService>();
 builder.Services.AddSingleton(CameraCredentials.FromConfiguration(builder.Configuration));
 builder.Services.AddSingleton(HikvisionSdkOptions.FromConfiguration(builder.Configuration));
 builder.Services.AddSingleton<HikvisionSdkRuntime>();

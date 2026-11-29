@@ -30,6 +30,29 @@ public sealed class CameraService(AppDatabase database)
         return cameras;
     }
 
+    public IReadOnlyList<CameraDto> ListForNvr(string nvrId)
+    {
+        using var connection = database.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = $"""
+            SELECT {Columns}
+            FROM cameras c
+            JOIN nvrs n ON n.id = c.nvr_id
+            WHERE c.nvr_id = $nvrId
+            ORDER BY c.name COLLATE NOCASE
+            """;
+        command.Parameters.AddWithValue("$nvrId", nvrId);
+
+        var cameras = new List<CameraDto>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            cameras.Add(ReadCamera(reader));
+        }
+
+        return cameras;
+    }
+
     public CameraDto? Get(string id)
     {
         using var connection = database.Open();

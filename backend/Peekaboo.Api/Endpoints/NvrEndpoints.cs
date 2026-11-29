@@ -28,6 +28,7 @@ public static class NvrEndpoints
         group.MapDelete("/{id}", DeleteNvr);
         group.MapPost("/{id}/probe", ProbeSavedNvr);
         group.MapGet("/{id}/clock", GetClock);
+        group.MapGet("/{id}/discovery", DiscoverCameras);
 
         group.MapPost("/{id}/cameras", CreateCamera);
         group.MapPut("/{id}/cameras/{cameraId}", UpdateCamera);
@@ -71,6 +72,63 @@ public static class NvrEndpoints
         var result = await probes.ProbeAsync(nvr.Id, nvr.BaseUrl, cancellationToken);
         return Results.Ok(result);
     }
+
+    private static async Task<IResult> DiscoverCameras(
+        string id,
+        NvrService nvrs,
+        ICameraDiscoveryService discovery,
+        ILogger<CameraDiscoveryService> logger,
+        CancellationToken cancellationToken)
+    {
+        var nvr = nvrs.Get(id);
+        if (nvr is null)
+        {
+            return Results.NotFound();
+        }
+
+        try
+        {
+            return Results.Ok(await discovery.DiscoverAsync(nvr, cancellationToken));
+        }
+        catch (IsapiException exception)
+        {
+            logger.LogWarning(
+                exception,
+                "Camera discovery for NVR {NvrId} failed with {FailureKind}",
+                id,
+                exception.Kind);
+
+            return MapDiscoveryFailure(exception);
+        }
+    }
+
+    private static IResult MapDiscoveryFailure(IsapiException exception) =>
+        exception.Kind switch
+        {
+            IsapiFailureKind.BadRequest => Results.Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                title: exception.Message),
+            IsapiFailureKind.Timeout => Results.Problem(
+                statusCode: StatusCodes.Status504GatewayTimeout,
+                title: "The NVR did not answer the camera discovery request in time."),
+            IsapiFailureKind.Unauthorized => Results.Problem(
+                statusCode: StatusCodes.Status502BadGateway,
+                title: "The NVR rejected the ISAPI camera discovery request. Check " +
+                       "CAMERA_USERNAME, CAMERA_PASSWORD, and the NVR user's permissions."),
+            IsapiFailureKind.NotFound => Results.Problem(
+                statusCode: StatusCodes.Status502BadGateway,
+                title: "The NVR does not expose the ISAPI camera discovery endpoints. " +
+                       "Check the NVR address and firmware."),
+            IsapiFailureKind.Unreachable => Results.Problem(
+                statusCode: StatusCodes.Status502BadGateway,
+                title: "Could not reach the NVR ISAPI service."),
+            IsapiFailureKind.InvalidResponse => Results.Problem(
+                statusCode: StatusCodes.Status502BadGateway,
+                title: "The NVR returned an invalid camera discovery response."),
+            _ => Results.Problem(
+                statusCode: StatusCodes.Status502BadGateway,
+                title: "The NVR reported an error while discovering cameras."),
+        };
 
     private static IResult CreateNvr(NvrRequest request, NvrService nvrs)
     {

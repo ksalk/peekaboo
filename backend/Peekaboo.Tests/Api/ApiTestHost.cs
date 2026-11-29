@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Peekaboo.Api.Cameras;
 using Peekaboo.Api.Isapi;
 using Peekaboo.Api.Nvrs;
 
@@ -25,7 +26,8 @@ internal sealed class ApiTestHost : IDisposable
         IIsapiClient? isapiClient = null,
         IIsapiAlarmLogClient? alarmLogClient = null,
         INvrClockResolver? clockResolver = null,
-        INvrProbeService? probeService = null)
+        INvrProbeService? probeService = null,
+        ICameraDiscoveryService? cameraDiscoveryService = null)
     {
         DatabasePath = Path.Combine(_directory, "peekaboo.db");
 
@@ -67,6 +69,15 @@ internal sealed class ApiTestHost : IDisposable
                 {
                     services.RemoveAll<INvrProbeService>();
                     services.AddSingleton(probeService);
+                });
+            }
+
+            if (cameraDiscoveryService is not null)
+            {
+                builder.ConfigureTestServices(services =>
+                {
+                    services.RemoveAll<ICameraDiscoveryService>();
+                    services.AddSingleton(cameraDiscoveryService);
                 });
             }
 
