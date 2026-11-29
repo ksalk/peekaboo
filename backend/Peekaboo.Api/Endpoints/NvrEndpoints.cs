@@ -9,6 +9,8 @@ namespace Peekaboo.Api.Endpoints;
 
 public static class NvrEndpoints
 {
+    private const string UnsavedProbeId = "unsaved-probe";
+
     public static IEndpointRouteBuilder MapNvrEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/nvrs")
@@ -21,8 +23,10 @@ public static class NvrEndpoints
             return nvr is null ? Results.NotFound() : Results.Ok(nvr);
         });
         group.MapPost("/", CreateNvr);
+        group.MapPost("/probe", ProbeNvr);
         group.MapPut("/{id}", UpdateNvr);
         group.MapDelete("/{id}", DeleteNvr);
+        group.MapPost("/{id}/probe", ProbeSavedNvr);
         group.MapGet("/{id}/clock", GetClock);
 
         group.MapPost("/{id}/cameras", CreateCamera);
@@ -30,6 +34,42 @@ public static class NvrEndpoints
         group.MapDelete("/{id}/cameras/{cameraId}", DeleteCamera);
 
         return app;
+    }
+
+    private static async Task<IResult> ProbeNvr(
+        NvrProbeRequest request,
+        INvrProbeService probes,
+        CancellationToken cancellationToken)
+    {
+        var baseUrlError = NvrValidation.BaseUrlError(request.BaseUrl);
+        if (baseUrlError is not null)
+        {
+            return Results.Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                title: baseUrlError);
+        }
+
+        var result = await probes.ProbeAsync(
+            UnsavedProbeId,
+            NvrValidation.NormalizeBaseUrl(request.BaseUrl!),
+            cancellationToken);
+        return Results.Ok(result);
+    }
+
+    private static async Task<IResult> ProbeSavedNvr(
+        string id,
+        NvrService nvrs,
+        INvrProbeService probes,
+        CancellationToken cancellationToken)
+    {
+        var nvr = nvrs.Get(id);
+        if (nvr is null)
+        {
+            return Results.NotFound();
+        }
+
+        var result = await probes.ProbeAsync(nvr.Id, nvr.BaseUrl, cancellationToken);
+        return Results.Ok(result);
     }
 
     private static IResult CreateNvr(NvrRequest request, NvrService nvrs)

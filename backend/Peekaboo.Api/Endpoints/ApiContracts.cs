@@ -15,4 +15,6 @@ public sealed record NvrRequest(
     int? SdkPort,
     string? TimeZone);
 
+public sealed record NvrProbeRequest(string? BaseUrl);
+
 public sealed record CameraRequest(string? Name, string? MainStreamId, string? SubStreamId);

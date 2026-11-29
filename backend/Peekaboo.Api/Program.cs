@@ -52,6 +52,7 @@ builder.Services.AddSingleton<IHikvisionRecordingSearch>(services => new Hikvisi
 builder.Services.AddSingleton(IsapiOptions.FromConfiguration(builder.Configuration));
 builder.Services.AddSingleton<IsapiHttpClient>();
 builder.Services.AddSingleton<IsapiEndpointResolver>();
+builder.Services.AddSingleton<INvrProbeService, NvrProbeService>();
 builder.Services.AddSingleton<NvrClockResolver>();
 builder.Services.AddSingleton<INvrClockResolver>(
     services => services.GetRequiredService<NvrClockResolver>());

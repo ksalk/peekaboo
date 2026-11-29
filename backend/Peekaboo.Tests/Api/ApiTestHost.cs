@@ -24,7 +24,8 @@ internal sealed class ApiTestHost : IDisposable
         IReadOnlyDictionary<string, string?>? settings = null,
         IIsapiClient? isapiClient = null,
         IIsapiAlarmLogClient? alarmLogClient = null,
-        INvrClockResolver? clockResolver = null)
+        INvrClockResolver? clockResolver = null,
+        INvrProbeService? probeService = null)
     {
         DatabasePath = Path.Combine(_directory, "peekaboo.db");
 
@@ -57,6 +58,15 @@ internal sealed class ApiTestHost : IDisposable
                 {
                     services.RemoveAll<IIsapiAlarmLogClient>();
                     services.AddSingleton(alarmLogClient);
+                });
+            }
+
+            if (probeService is not null)
+            {
+                builder.ConfigureTestServices(services =>
+                {
+                    services.RemoveAll<INvrProbeService>();
+                    services.AddSingleton(probeService);
                 });
             }
 
