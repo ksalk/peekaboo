@@ -81,6 +81,36 @@ export interface Camera {
   updatedAt: string;
 }
 
+export interface CameraStreamInfo {
+  cameraId: string;
+  cameraName: string;
+  nvrId: string;
+  nvrName: string;
+  nvrTransport: Nvr['transport'];
+  stream: CameraStream;
+  streamId: string;
+  channelName: string | null;
+  enabled: boolean | null;
+  videoCodec: string | null;
+  width: number | null;
+  height: number | null;
+  maxFrameRate: number | null;
+  bitrateMode: string | null;
+  bitrateKbps: number | null;
+  vbrLowerCapKbps: number | null;
+  vbrUpperCapKbps: number | null;
+  vbrAverageCapKbps: number | null;
+  keyFrameIntervalMs: number | null;
+  govLength: number | null;
+  h264Profile: string | null;
+  smartCodecEnabled: boolean | null;
+  audioEnabled: boolean | null;
+  audioCodec: string | null;
+  audioBitRateKbps: number | null;
+  audioSamplingRateKHz: number | null;
+  fetchedAt: string;
+}
+
 export interface RecordingSegment {
   start: string;
   end: string;

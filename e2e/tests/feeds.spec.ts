@@ -297,6 +297,105 @@ test('switches a live cell between sub and main streams', async ({ page, request
   await expectConsumerCount(feeds.main.path, 0);
 });
 
+test('shows actual and NVR stream quality in the live info overlay', async ({
+  page,
+  request,
+}) => {
+  const camera = await createCameraFixture(
+    request,
+    uniqueName('Stream info'),
+    feeds.main.streamId,
+    feeds.sub.streamId,
+  );
+
+  await openFeeds(page);
+  await assignCamera(page, 0, camera.name);
+  await startCell(page, 0);
+  await waitForPlaying(page, 0);
+
+  const cell = feedCell(page, 0);
+  const infoToggle = cell.getByRole('button', {
+    name: /^(show|hide) stream info/i,
+  });
+  await expect(infoToggle).toHaveAttribute('aria-expanded', 'false');
+  await infoToggle.click();
+
+  const panel = cell.locator('.stream-info-card');
+  const sections = panel.locator('.stream-info-section');
+  const streamSection = sections.first();
+  const encodingSection = sections.nth(1);
+
+  await expect(panel).toBeVisible();
+  await expect(streamSection).toContainText(/320\s*×\s*180/);
+  await expect(encodingSection).toContainText(/320\s*×\s*180/);
+  await expect(encodingSection).toContainText(/384\s*kbps/);
+  await expect(encodingSection).toContainText('15.0 fps');
+  await expect(encodingSection).toContainText('Baseline');
+  await expect(encodingSection).toContainText('NVR encoding');
+
+  await infoToggle.click();
+  await expect(panel).toHaveCount(0);
+
+  await selectStream(page, 0, 'main');
+  await waitForPlaying(page, 0);
+  await infoToggle.click();
+
+  await expect(panel).toBeVisible();
+  await expect(panel).toContainText(/640\s*×\s*360/);
+  await expect(panel).toContainText(/1\.0\s*Mbps/);
+  await expect(panel).toContainText('NVR encoding');
+
+  await stopCell(page, 0);
+  await expect(panel).toHaveCount(0);
+});
+
+test('I toggles stream info in fullscreen and close restores focus', async ({
+  page,
+  request,
+}) => {
+  const camera = await createCameraFixture(
+    request,
+    uniqueName('Fullscreen info'),
+    feeds.main.streamId,
+    feeds.sub.streamId,
+  );
+
+  await openFeeds(page);
+  await assignCamera(page, 0, camera.name);
+  await startCell(page, 0);
+  await waitForPlaying(page, 0);
+
+  const cell = feedCell(page, 0);
+  const panel = cell.locator('.stream-info-card');
+
+  await fullscreenToggle(page, 0).click();
+  await expect
+    .poll(() => page.evaluate(() => document.fullscreenElement !== null))
+    .toBe(true);
+
+  await page.keyboard.press('i');
+  await expect(panel).toBeVisible();
+  await page.keyboard.press('i');
+  await expect(panel).toHaveCount(0);
+
+  await page.keyboard.press('i');
+  await expect(panel).toBeVisible();
+
+  await page.mouse.move(640, 500);
+  await expect(cell).toHaveClass(/controls-hidden/, { timeout: 5_000 });
+  await panel
+    .getByRole('button', { name: 'Close stream information' })
+    .click();
+  await expect(panel).toHaveCount(0);
+  await expect(cell.locator('button.info-toggle')).toBeFocused();
+
+  await fullscreenToggle(page, 0).click();
+  await expect
+    .poll(() => page.evaluate(() => document.fullscreenElement === null))
+    .toBe(true);
+  await stopCell(page, 0);
+});
+
 test('two cells watching the same camera share one ffmpeg process', async ({ page, request }) => {
   const camera = await createCameraFixture(
     request,

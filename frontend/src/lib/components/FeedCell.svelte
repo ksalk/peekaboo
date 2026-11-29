@@ -2,6 +2,7 @@
   import { onDestroy, onMount } from 'svelte';
   import { StreamPlayer } from '../stream-player';
   import type { Camera, CameraStream } from '../types';
+  import StreamInfoOverlay from './StreamInfoOverlay.svelte';
 
   let {
     camera,
@@ -25,7 +26,8 @@
   let cellElement = $state<HTMLElement>();
   let status = $state<'idle' | 'connecting' | 'playing' | 'error'>('idle');
   let errorMessage = $state('');
-  let player: StreamPlayer | null = null;
+  let player = $state<StreamPlayer | null>(null);
+  let infoVisible = $state(false);
   let activeCameraId: string | null = null;
   let seenStopSignal = 0;
   let stream = $state<CameraStream>('sub');
@@ -248,8 +250,16 @@
     revealControls();
   }
 
-  function handlePointerDown() {
+  function handlePointerDown(event: PointerEvent) {
     if (!isFullscreen) {
+      suppressClick = false;
+      return;
+    }
+
+    if (
+      event.target instanceof Element &&
+      event.target.closest('.stream-info-card')
+    ) {
       suppressClick = false;
       return;
     }
@@ -352,6 +362,12 @@
     } else if ((event.key === 'm' || event.key === 'M') && hasAudio) {
       event.preventDefault();
       toggleAudio();
+    } else if (
+      (event.key === 'i' || event.key === 'I') &&
+      (status === 'connecting' || status === 'playing')
+    ) {
+      event.preventDefault();
+      infoVisible = !infoVisible;
     }
   }
 
@@ -375,6 +391,7 @@
         if (player === instance) {
           status = 'error';
           errorMessage = message;
+          infoVisible = false;
         }
       },
       onAudioAvailable: (available) => {
@@ -410,6 +427,13 @@
     player?.setAudioEnabled(next);
   }
 
+  function closeInfo() {
+    infoVisible = false;
+    cellElement
+      ?.querySelector<HTMLElement>('.info-toggle')
+      ?.focus({ preventScroll: true });
+  }
+
   function stop() {
     player?.stop();
     player = null;
@@ -417,6 +441,7 @@
     errorMessage = '';
     hasAudio = false;
     audioEnabled = false;
+    infoVisible = false;
     activeCameraId = camera?.id ?? null;
   }
 </script>
@@ -478,6 +503,39 @@
               Main
             </button>
           </div>
+
+          {#if status === 'connecting' || status === 'playing'}
+            <button
+              type="button"
+              class="button small ghost icon-button info-toggle"
+              aria-label={infoVisible
+                ? `Hide stream info for ${camera.name}`
+                : `Show stream info for ${camera.name}`}
+              aria-expanded={infoVisible}
+              aria-keyshortcuts={fullscreenActive ? 'I' : undefined}
+              title={infoVisible ? 'Hide stream info (I)' : 'Stream info (I)'}
+              onclick={() => (infoVisible = !infoVisible)}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <circle
+                  cx="12"
+                  cy="12"
+                  r="9"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                />
+                <path
+                  d="M12 10.5v6"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                />
+                <circle cx="12" cy="7.5" r="1.2" fill="currentColor" />
+              </svg>
+            </button>
+          {/if}
 
           {#if hasAudio && (status === 'connecting' || status === 'playing')}
             <button
@@ -562,6 +620,18 @@
         </div>
       {/if}
     </div>
+
+    <StreamInfoOverlay
+      visible={infoVisible}
+      mode="live"
+      cameraId={camera.id}
+      cameraName={camera.name}
+      stream={stream}
+      streamId={stream === 'main' ? camera.mainStreamId : camera.subStreamId}
+      player={player}
+      video={videoElement}
+      onClose={closeInfo}
+    />
   {:else}
     <button class="feed-center empty" onclick={onChoose}>
       <span class="feed-plus" aria-hidden="true">+</span>

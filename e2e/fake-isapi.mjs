@@ -9,6 +9,49 @@ const deviceOffsetMinutes = Number(
   process.env.PEEKABOO_FAKE_NVR_OFFSET_MINUTES ?? '60',
 );
 
+const streamInfoById = {
+  '101': {
+    name: 'Front door',
+    width: 640,
+    height: 360,
+    frameRate: 15,
+    bitrate: 1024,
+    profile: 'Main',
+    keyFrameInterval: 1000,
+    audio: false,
+  },
+  '102': {
+    name: 'Front door sub',
+    width: 320,
+    height: 180,
+    frameRate: 15,
+    bitrate: 384,
+    profile: 'Baseline',
+    keyFrameInterval: 2000,
+    audio: false,
+  },
+  '201': {
+    name: 'Garden',
+    width: 640,
+    height: 360,
+    frameRate: 15,
+    bitrate: 1024,
+    profile: 'High',
+    keyFrameInterval: 1000,
+    audio: true,
+  },
+  '301': {
+    name: 'Roof',
+    width: 640,
+    height: 360,
+    frameRate: 15,
+    bitrate: 1024,
+    profile: 'Main',
+    keyFrameInterval: 1000,
+    audio: false,
+  },
+};
+
 const server = http.createServer((request, response) => {
   void handle(request, response).catch((error) => {
     console.error('fake ISAPI handler failed', error);
@@ -97,6 +140,25 @@ async function handle(request, response) {
         streamingChannel(302, 'Roof sub', true, 3) +
         '</StreamingChannelList>',
     );
+    return;
+  }
+
+  const streamInfoMatch =
+    request.method === 'GET' &&
+    request.url.match(/^\/ISAPI\/Streaming\/channels\/(\d+)$/);
+
+  if (streamInfoMatch) {
+    const id = streamInfoMatch[1];
+    const info = streamInfoById[id];
+
+    if (!info) {
+      response.writeHead(404, { 'Content-Type': 'text/plain' });
+      response.end('stream not found');
+      return;
+    }
+
+    response.writeHead(200, { 'Content-Type': 'application/xml' });
+    response.end(streamingChannelInfo(id, info));
     return;
   }
 
@@ -309,6 +371,36 @@ function streamingChannel(id, name, enabled, videoInputChannelId) {
     '<Video>' +
     `<videoInputChannelID>${videoInputChannelId}</videoInputChannelID>` +
     '</Video>' +
+    '</StreamingChannel>'
+  );
+}
+
+function streamingChannelInfo(id, info) {
+  return (
+    '<?xml version="1.0" encoding="UTF-8"?>' +
+    '<StreamingChannel version="2.0" xmlns="http://www.isapi.org/ver20/XMLSchema">' +
+    `<id>${id}</id>` +
+    `<channelName>${info.name}</channelName>` +
+    '<enabled>true</enabled>' +
+    '<Video>' +
+    '<enabled>true</enabled>' +
+    '<videoCodecType>H.264</videoCodecType>' +
+    `<videoResolutionWidth>${info.width}</videoResolutionWidth>` +
+    `<videoResolutionHeight>${info.height}</videoResolutionHeight>` +
+    '<videoQualityControlType>CBR</videoQualityControlType>' +
+    `<constantBitRate>${info.bitrate}</constantBitRate>` +
+    `<maxFrameRate>${info.frameRate * 100}</maxFrameRate>` +
+    `<keyFrameInterval>${info.keyFrameInterval}</keyFrameInterval>` +
+    `<H264Profile>${info.profile}</H264Profile>` +
+    `<GovLength>${Math.round((info.frameRate * info.keyFrameInterval) / 1000)}</GovLength>` +
+    '<SmartCodec><enabled>false</enabled></SmartCodec>' +
+    '</Video>' +
+    '<Audio>' +
+    `<enabled>${info.audio}</enabled>` +
+    '<audioCompressionType>G.711ulaw</audioCompressionType>' +
+    '<audioBitRate>64</audioBitRate>' +
+    '<audioSamplingRate>8</audioSamplingRate>' +
+    '</Audio>' +
     '</StreamingChannel>'
   );
 }

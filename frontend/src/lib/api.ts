@@ -3,6 +3,8 @@ import type {
   Camera,
   CameraDiscoveryResult,
   CameraImportResult,
+  CameraStream,
+  CameraStreamInfo,
   Nvr,
   NvrClock,
   NvrProbeResult,
@@ -166,6 +168,17 @@ export const api = {
     request<void>(
       `/api/nvrs/${encodeURIComponent(nvrId)}/cameras/${encodeURIComponent(id)}`,
       { method: 'DELETE' },
+    ),
+
+  getStreamInfo: (
+    cameraId: string,
+    stream: CameraStream,
+    signal?: AbortSignal,
+  ) =>
+    request<CameraStreamInfo>(
+      `/api/cameras/${encodeURIComponent(cameraId)}/stream-info` +
+        `?stream=${encodeURIComponent(stream)}`,
+      { signal },
     ),
 
   listRecordings: (cameraId: string, start: string, end: string, signal?: AbortSignal) =>
