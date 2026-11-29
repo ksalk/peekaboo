@@ -74,7 +74,7 @@ function box(type: string): ArrayBuffer {
   return data.buffer;
 }
 
-describe('StreamPlayer audio fallback', () => {
+describe('StreamPlayer', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     FakeWebSocket.instances = [];
@@ -128,6 +128,38 @@ describe('StreamPlayer audio fallback', () => {
     expect(onAudioAvailable).toHaveBeenLastCalledWith(false);
     expect(FakeWebSocket.instances).toHaveLength(2);
     expect(FakeWebSocket.instances[1]!.url).toContain('&audio=0');
+    expect(player.getStats()).toEqual({
+      codec: null,
+      audioCodec: null,
+      receivedBytes: 0,
+      connection: 2,
+    });
+  });
+
+  it('reports codec and received media byte counts', () => {
+    const player = new StreamPlayer(createVideo(), {
+      onPlaying: vi.fn(),
+      onError: vi.fn(),
+    });
+
+    player.start('camera-1', 'sub');
+    const socket = FakeWebSocket.instances[0]!;
+    socket.emit(
+      JSON.stringify({
+        type: 'ready',
+        codec: 'avc1.64001f',
+        audioCodec: 'mp4a.40.2',
+      }),
+    );
+    socket.emit(new Uint8Array(24).buffer);
+    socket.emit(new Uint8Array(40).buffer);
+
+    expect(player.getStats()).toEqual({
+      codec: 'avc1.64001f',
+      audioCodec: 'mp4a.40.2',
+      receivedBytes: 64,
+      connection: 1,
+    });
   });
 
   it('keeps audio when media continues to arrive', async () => {

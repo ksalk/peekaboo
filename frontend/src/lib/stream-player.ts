@@ -14,6 +14,13 @@ interface StreamMessage {
   message?: string;
 }
 
+export interface StreamPlayerStats {
+  codec: string | null;
+  audioCodec: string | null;
+  receivedBytes: number;
+  connection: number;
+}
+
 const BOX_HEADER_LENGTH = 8;
 
 // Fragments are emitted at video keyframes, so a healthy source's gap can equal
@@ -55,6 +62,10 @@ export class StreamPlayer {
   private appending = false;
   private stopped = false;
   private failed = false;
+  private codec: string | null = null;
+  private audioCodec: string | null = null;
+  private receivedBytes = 0;
+  private connection = 0;
 
   constructor(
     private readonly video: HTMLVideoElement,
@@ -89,6 +100,15 @@ export class StreamPlayer {
     this.connect(url);
   }
 
+  getStats(): StreamPlayerStats {
+    return {
+      codec: this.codec,
+      audioCodec: this.audioCodec,
+      receivedBytes: this.receivedBytes,
+      connection: this.connection,
+    };
+  }
+
   setAudioEnabled(enabled: boolean): void {
     if (this.stopped || this.failed) {
       return;
@@ -109,6 +129,10 @@ export class StreamPlayer {
     this.stopped = false;
     this.failed = false;
     this.hasAudio = false;
+    this.codec = null;
+    this.audioCodec = null;
+    this.receivedBytes = 0;
+    this.connection += 1;
     this.video.muted = true;
     this.video.playsInline = true;
     this.video.removeEventListener('playing', this.handlePlaying);
@@ -258,7 +282,10 @@ export class StreamPlayer {
       try {
         const message = JSON.parse(event.data) as StreamMessage;
         if (message.type === 'ready' && message.codec) {
-          this.setupMediaSource(message.codec, message.audioCodec ?? null);
+          const audioCodec = message.audioCodec ?? null;
+          this.codec = message.codec;
+          this.audioCodec = audioCodec;
+          this.setupMediaSource(message.codec, audioCodec);
         } else if (message.type === 'error') {
           this.fail(message.message ?? 'The camera stream failed.');
         } else if (message.type === 'ended') {
@@ -279,6 +306,7 @@ export class StreamPlayer {
   }
 
   private handleSegment(segment: ArrayBuffer): void {
+    this.receivedBytes += segment.byteLength;
     const type = boxType(segment);
     if (type === 'moof' || type === 'mdat') {
       this.resetMediaWatchdog();
