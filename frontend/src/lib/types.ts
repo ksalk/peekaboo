@@ -38,6 +38,36 @@ export interface NvrProbeResult {
   error: string | null;
 }
 
+export interface DiscoveredCamera {
+  channelId: number;
+  name: string;
+  mainStreamId: string;
+  subStreamId: string;
+  online: boolean | null;
+  onlineDetail: string | null;
+  ipAddress: string | null;
+  model: string | null;
+  serialNumber: string | null;
+  firmwareVersion: string | null;
+  alreadyImported: boolean;
+  assumedStreamIds: boolean;
+}
+
+export interface CameraDiscoveryResult {
+  cameras: DiscoveredCamera[];
+  warnings: string[];
+}
+
+export interface CameraImportSkip {
+  channelId: number;
+  reason: string;
+}
+
+export interface CameraImportResult {
+  created: Camera[];
+  skipped: CameraImportSkip[];
+}
+
 export type CameraStream = 'main' | 'sub';
 
 export interface Camera {

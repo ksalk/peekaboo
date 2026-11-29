@@ -1,6 +1,8 @@
 import type {
   AlarmSearchResult,
   Camera,
+  CameraDiscoveryResult,
+  CameraImportResult,
   Nvr,
   NvrClock,
   NvrProbeResult,
@@ -130,6 +132,18 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ baseUrl }),
     }),
+  discoverCameras: (nvrId: string) =>
+    request<CameraDiscoveryResult>(
+      `/api/nvrs/${encodeURIComponent(nvrId)}/discovery`,
+    ),
+  importCameras: (nvrId: string, channelIds: number[]) =>
+    request<CameraImportResult>(
+      `/api/nvrs/${encodeURIComponent(nvrId)}/cameras/import`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ channelIds }),
+      },
+    ),
 
   listCameras: () => request<Camera[]>('/api/cameras'),
   createCamera: (nvrId: string, name: string, mainStreamId: string, subStreamId: string) =>

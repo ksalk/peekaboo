@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import { api, ApiError, errorMessage } from '../api';
+  import CameraDiscoveryPanel from '../components/CameraDiscoveryPanel.svelte';
   import { parseLocalDateTimeInput, toDisplayDateTime } from '../date-time';
   import { probeSummary } from '../nvr-probe';
   import type { Camera, Nvr, NvrClock, NvrProbeResult } from '../types';
@@ -46,6 +47,7 @@
   let cameraForm = $state<CameraForm | null>(null);
   let cameraSaving = $state(false);
   let cameraFormError = $state<string | null>(null);
+  let discoveryNvrId = $state<string | null>(null);
 
   let clockResults = $state<Record<string, NvrClock>>({});
   let clockErrors = $state<Record<string, string>>({});
@@ -100,6 +102,7 @@
     clearNvrFormProbe();
     cameraForm = null;
     cameraFormError = null;
+    discoveryNvrId = null;
   }
 
   function startEditNvr(nvr: Nvr) {
@@ -115,6 +118,7 @@
     clearNvrFormProbe();
     cameraForm = null;
     cameraFormError = null;
+    discoveryNvrId = null;
   }
 
   function cancelNvrForm() {
@@ -210,6 +214,10 @@
     if (cameraForm?.nvrId === nvr.id) {
       cameraForm = null;
     }
+
+    if (discoveryNvrId === nvr.id) {
+      discoveryNvrId = null;
+    }
   }
 
   function startCreateCamera(nvrId: string) {
@@ -223,6 +231,7 @@
     cameraFormError = null;
     nvrForm = null;
     nvrFormError = null;
+    discoveryNvrId = null;
   }
 
   function startEditCamera(camera: Camera) {
@@ -236,6 +245,7 @@
     cameraFormError = null;
     nvrForm = null;
     nvrFormError = null;
+    discoveryNvrId = null;
   }
 
   function cancelCameraForm() {
@@ -305,6 +315,35 @@
     if (cameraForm?.id === camera.id) {
       cameraForm = null;
     }
+
+    if (discoveryNvrId === camera.nvrId) {
+      discoveryNvrId = null;
+    }
+  }
+
+  function startDiscovery(nvr: Nvr) {
+    discoveryNvrId = nvr.id;
+    cameraForm = null;
+    cameraFormError = null;
+    nvrForm = null;
+    nvrFormError = null;
+    clearNvrFormProbe();
+  }
+
+  function closeDiscovery() {
+    discoveryNvrId = null;
+  }
+
+  function handleImported(created: Camera[]) {
+    if (created.length === 0) {
+      return;
+    }
+
+    const createdIds = new Set(created.map((camera) => camera.id));
+    cameras = sortCameras([
+      ...cameras.filter((camera) => !createdIds.has(camera.id)),
+      ...created,
+    ]);
   }
 
   async function checkClock(nvr: Nvr) {
@@ -708,6 +747,15 @@
               </div>
             {/if}
 
+            {#if discoveryNvrId === nvr.id}
+              <CameraDiscoveryPanel
+                nvrId={nvr.id}
+                nvrName={nvr.name}
+                onImported={handleImported}
+                onClose={closeDiscovery}
+              />
+            {/if}
+
             {#if cameraForm && cameraForm.nvrId === nvr.id}
               <form class="camera-form" onsubmit={saveCamera}>
                 <h3>{cameraForm.id ? 'Edit camera' : 'New camera'}</h3>
@@ -776,7 +824,7 @@
                   </button>
                 </div>
               </form>
-            {:else}
+            {:else if discoveryNvrId !== nvr.id}
               <div class="actions">
                 <button
                   class="button small"
@@ -785,6 +833,14 @@
                   disabled={cameraSaving || nvrSaving}
                 >
                   Add camera
+                </button>
+                <button
+                  class="button small"
+                  aria-label={`Discover cameras on ${nvr.name}`}
+                  onclick={() => startDiscovery(nvr)}
+                  disabled={cameraSaving || nvrSaving}
+                >
+                  Discover cameras
                 </button>
               </div>
             {/if}
