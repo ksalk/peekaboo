@@ -57,6 +57,41 @@ test('unmutes an audio camera and decodes audio', async ({ page, request }) => {
   await waitForPlaying(page, 0);
 
   const cell = feedCell(page, 0);
+  const topActions = cell.locator('.feed-actions');
+  const cornerActions = cell.locator('.feed-corner-actions');
+
+  await expect(topActions.locator('.live-badge')).toBeVisible();
+  await expect(topActions.locator('.stream-toggle')).toBeVisible();
+  await expect(
+    topActions.getByRole('button', { name: /Enable sound/ }),
+  ).toBeVisible();
+  await expect(
+    topActions.getByRole('button', { name: 'Stop', exact: true }),
+  ).toBeVisible();
+  await expect(topActions.locator('.info-toggle')).toHaveCount(0);
+  await expect(topActions.locator('.fullscreen-toggle')).toHaveCount(0);
+  await expect(cornerActions.locator('.info-toggle')).toBeVisible();
+  await expect(cornerActions.locator('.fullscreen-toggle')).toBeVisible();
+
+  const topOrder = await topActions
+    .locator(':scope > *')
+    .evaluateAll((elements) =>
+      elements.map((element) =>
+        (element.textContent ?? '').replace(/\s+/g, ' ').trim(),
+      ),
+    );
+  expect(topOrder).toEqual(['Live', 'Sub Main', 'Sound', 'Stop']);
+
+  const cellBox = await cell.boundingBox();
+  const cornerBox = await cornerActions.boundingBox();
+  if (!cellBox || !cornerBox) {
+    throw new Error('The feed or corner actions are not visible.');
+  }
+  expect(cornerBox.x + cornerBox.width).toBeGreaterThan(
+    cellBox.x + cellBox.width - 20,
+  );
+  expect(cornerBox.y).toBeGreaterThan(cellBox.y + cellBox.height / 2);
+
   const soundButton = cell.getByRole('button', { name: /Enable sound/ });
   await expect(soundButton).toBeVisible();
   await soundButton.click();
@@ -125,13 +160,16 @@ test('fullscreen keeps the custom controls and the stream running', async ({ pag
   await expect(fullscreenToggle(page, 0)).toHaveAccessibleName(/^exit fullscreen/i);
   await expect(cell.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
 
-  // The toolbar auto-hides when the pointer rests over the video, and a
-  // stationary pointer over the toolbar keeps it visible.
+  // Controls auto-hide when the pointer rests over the video, while a
+  // stationary pointer or keyboard focus on the controls keeps them visible.
   await page.mouse.move(640, 500);
   await expect(cell).toHaveClass(/controls-hidden/, { timeout: 5_000 });
   await page.mouse.move(20, 20);
   await expect(cell).not.toHaveClass(/controls-hidden/);
   await fullscreenToggle(page, 0).hover();
+  await page.waitForTimeout(3_000);
+  await expect(cell).not.toHaveClass(/controls-hidden/);
+  await fullscreenToggle(page, 0).focus();
   await page.waitForTimeout(3_000);
   await expect(cell).not.toHaveClass(/controls-hidden/);
 

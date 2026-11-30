@@ -38,7 +38,7 @@
   let controlsHidden = $state(false);
   let fullscreenAvailable = $state(false);
   let hideControlsTimer: number | null = null;
-  let pointerOverToolbar = false;
+  let pointerOverControls = false;
   let suppressClick = false;
 
   const fullscreenActive = $derived(isFullscreen || nativeVideoFullscreen);
@@ -128,12 +128,12 @@
     clearControlsTimer();
 
     if (isFullscreen) {
-      // Keep pointerOverToolbar: the entry click leaves the pointer over the
-      // toolbar, and no new pointerover event fires when it enters fullscreen.
+      // Keep pointerOverControls: the entry click leaves the pointer over the
+      // controls, and no new pointerover event fires when it enters fullscreen.
       cellElement?.focus({ preventScroll: true });
       scheduleControlsHide();
     } else if (wasFullscreen && cellElement?.isConnected) {
-      pointerOverToolbar = false;
+      pointerOverControls = false;
       const toggle = cellElement.querySelector<HTMLElement>('.fullscreen-toggle');
       (toggle ?? cellElement).focus({ preventScroll: true });
     }
@@ -223,7 +223,7 @@
     hideControlsTimer = window.setTimeout(() => {
       hideControlsTimer = null;
 
-      if (isFullscreen && status === 'playing' && !toolbarHasFocus() && !pointerOverToolbar) {
+      if (isFullscreen && status === 'playing' && !controlsHaveFocus() && !pointerOverControls) {
         controlsHidden = true;
       }
     }, CONTROLS_HIDE_DELAY_MS);
@@ -236,9 +236,8 @@
     }
   }
 
-  function toolbarHasFocus(): boolean {
-    const toolbar = cellElement?.querySelector('.feed-toolbar');
-    return toolbar instanceof HTMLElement && toolbar.contains(document.activeElement);
+  function controlsHaveFocus(): boolean {
+    return controlsContain(document.activeElement);
   }
 
   function handlePointerMove(event: PointerEvent) {
@@ -246,7 +245,7 @@
       return;
     }
 
-    pointerOverToolbar = pointerInsideToolbar(event.target);
+    pointerOverControls = controlsContain(event.target);
     revealControls();
   }
 
@@ -292,21 +291,23 @@
     event.stopPropagation();
   }
 
-  function pointerInsideToolbar(node: EventTarget | null): boolean {
-    if (!(node instanceof Element)) {
+  function controlsContain(node: EventTarget | null): boolean {
+    if (!(node instanceof Node)) {
       return false;
     }
 
-    const toolbar = cellElement?.querySelector('.feed-toolbar');
-    return toolbar instanceof HTMLElement && (node === toolbar || toolbar.contains(node));
+    return ['.feed-toolbar', '.feed-corner-actions'].some((selector) => {
+      const element = cellElement?.querySelector(selector);
+      return element instanceof HTMLElement && element.contains(node);
+    });
   }
 
   function handlePointerOver(event: PointerEvent) {
-    if (!pointerInsideToolbar(event.target)) {
+    if (!controlsContain(event.target)) {
       return;
     }
 
-    pointerOverToolbar = true;
+    pointerOverControls = true;
 
     if (isFullscreen) {
       revealControls();
@@ -314,11 +315,11 @@
   }
 
   function handlePointerOut(event: PointerEvent) {
-    if (pointerInsideToolbar(event.relatedTarget)) {
+    if (controlsContain(event.relatedTarget)) {
       return;
     }
 
-    pointerOverToolbar = false;
+    pointerOverControls = false;
 
     if (isFullscreen) {
       scheduleControlsHide();
@@ -479,6 +480,10 @@
         <span class="feed-name" title={camera.name}>{camera.name}</span>
 
         <div class="feed-actions">
+          {#if status === 'playing'}
+            <span class="live-badge"><span class="live-dot" aria-hidden="true"></span>Live</span>
+          {/if}
+
           <div
             class="stream-toggle"
             role="group"
@@ -504,6 +509,33 @@
             </button>
           </div>
 
+          {#if hasAudio && (status === 'connecting' || status === 'playing')}
+            <button
+              type="button"
+              class="button small ghost audio-toggle"
+              aria-label={audioEnabled ? `Mute ${camera.name}` : `Enable sound for ${camera.name}`}
+              aria-pressed={audioEnabled}
+              aria-keyshortcuts={fullscreenActive ? 'M' : undefined}
+              title={audioEnabled ? 'Mute' : 'Enable sound'}
+              onclick={toggleAudio}
+            >
+              Sound
+            </button>
+          {/if}
+
+          {#if status === 'connecting' || status === 'playing'}
+            <button class="button small danger" onclick={stop}>Stop</button>
+          {:else}
+            <button class="button small ghost" onclick={onChoose}>Change</button>
+            <button class="button small primary" onclick={start}>
+              {status === 'error' ? 'Retry' : 'Start'}
+            </button>
+          {/if}
+        </div>
+      </header>
+
+      {#if status === 'connecting' || status === 'playing' || fullscreenActive}
+        <div class="feed-corner-actions">
           {#if status === 'connecting' || status === 'playing'}
             <button
               type="button"
@@ -535,24 +567,6 @@
                 <circle cx="12" cy="7.5" r="1.2" fill="currentColor" />
               </svg>
             </button>
-          {/if}
-
-          {#if hasAudio && (status === 'connecting' || status === 'playing')}
-            <button
-              type="button"
-              class="button small ghost audio-toggle"
-              aria-label={audioEnabled ? `Mute ${camera.name}` : `Enable sound for ${camera.name}`}
-              aria-pressed={audioEnabled}
-              aria-keyshortcuts={fullscreenActive ? 'M' : undefined}
-              title={audioEnabled ? 'Mute' : 'Enable sound'}
-              onclick={toggleAudio}
-            >
-              Sound
-            </button>
-          {/if}
-
-          {#if status === 'playing'}
-            <span class="live-badge"><span class="live-dot" aria-hidden="true"></span>Live</span>
           {/if}
 
           {#if fullscreenAvailable && (status === 'connecting' || status === 'playing' || fullscreenActive)}
@@ -591,17 +605,8 @@
               {/if}
             </button>
           {/if}
-
-          {#if status === 'connecting' || status === 'playing'}
-            <button class="button small danger" onclick={stop}>Stop</button>
-          {:else}
-            <button class="button small ghost" onclick={onChoose}>Change</button>
-            <button class="button small primary" onclick={start}>
-              {status === 'error' ? 'Retry' : 'Start'}
-            </button>
-          {/if}
         </div>
-      </header>
+      {/if}
 
       {#if status === 'idle'}
         <button class="feed-center" onclick={onChoose}>

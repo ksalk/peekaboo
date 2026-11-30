@@ -1080,9 +1080,22 @@ input[type='checkbox'] {
   transform: translateY(-0.5rem);
 }
 
+.feed-cell.fullscreen .feed-corner-actions {
+  transition:
+    opacity 180ms ease,
+    transform 180ms ease;
+}
+
 .feed-cell.fullscreen.controls-hidden .feed-toolbar,
-.feed-cell.fullscreen.controls-hidden .feed-toolbar * {
+.feed-cell.fullscreen.controls-hidden .feed-toolbar *,
+.feed-cell.fullscreen.controls-hidden .feed-corner-actions,
+.feed-cell.fullscreen.controls-hidden .feed-corner-actions * {
   pointer-events: none;
+}
+
+.feed-cell.fullscreen.controls-hidden .feed-corner-actions {
+  opacity: 0;
+  transform: translateY(0.5rem);
 }
 
 .feed-overlay {
@@ -1120,6 +1133,21 @@ input[type='checkbox'] {
   align-items: center;
   gap: 0.4rem;
   flex-shrink: 0;
+}
+
+.feed-corner-actions {
+  position: absolute;
+  right: 0.6rem;
+  bottom: 0.6rem;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  pointer-events: none;
+}
+
+.feed-corner-actions .button {
+  pointer-events: auto;
 }
 
 .stream-toggle {
@@ -1193,6 +1221,11 @@ input[type='checkbox'] {
 .stream-info-card.playback {
   top: 0.6rem;
   bottom: auto;
+}
+
+.feed-cell .stream-info-card {
+  bottom: 3.2rem;
+  max-height: calc(100% - 4rem);
 }
 
 .stream-info-header {
