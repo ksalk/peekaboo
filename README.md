@@ -190,7 +190,7 @@ Release images use the version from `VERSION` as their tag, so pin that exact ta
 
 ```bash
 # .env
-PEEKABOO_IMAGE=registry.example.com/peekaboo:0.1.0
+PEEKABOO_IMAGE=registry.example.com/peekaboo:0.2.0
 ```
 
 ```bash
@@ -532,7 +532,7 @@ cp mise.local.example.toml mise.local.toml
 # set PEEKABOO_REGISTRY in mise.local.toml (gitignored)
 
 docker login registry.example.com
-mise run docker:publish   # registry.example.com/peekaboo:0.1.0
+mise run docker:publish   # registry.example.com/peekaboo:0.2.0
 ```
 
 The publish task verifies that the image contains `PEEKABOO_HIK_SDK_PATH` before
